@@ -10,14 +10,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from '@playwright/test';
-import { APPS_DIR, loadApp, loadFlow, runFlow, type Flow } from './steps';
+import { APPS_DIR, loadApp, loadFlow, runFlow, type AppConfig, type Flow } from './steps';
 
 const isFlow = (f: string) => (f.endsWith('.yaml') || f.endsWith('.yml')) && !f.startsWith('app.');
 
 for (const folder of fs.readdirSync(APPS_DIR).sort()) {
   const dir = path.join(APPS_DIR, folder);
   if (!fs.existsSync(path.join(dir, 'app.yaml'))) continue;
-  const app = loadApp(dir);
+  let app: AppConfig;
+  try {
+    app = loadApp(dir);
+  } catch (err) {
+    // Bad settings show up as one failing test; the other apps still run.
+    const message = err instanceof Error ? err.message : String(err);
+    test(`${folder}/app.yaml (invalid settings)`, { tag: `@${folder}` }, () => {
+      throw new Error(message);
+    });
+    continue;
+  }
   const appTags = [folder, ...(app.tags ?? [])];
 
   test.describe(app.name, () => {

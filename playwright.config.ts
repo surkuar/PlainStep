@@ -10,7 +10,21 @@ import { defineConfig, devices } from '@playwright/test';
  *  - "lint-flows": checks every YAML flow against flow.schema.json, no browser
  *                 (npm run lint:flows).
  */
+/**
+ * The real-app and flow-check runs keep their results apart from the web
+ * results, so neither deletes nor replaces them. The main process picks the
+ * suite from --project; workers inherit it through the environment.
+ */
+function reportSuffix(): string {
+  const args = process.argv.join(' ');
+  const projects = new Set([...args.matchAll(/--project[= ](\S+)/g)].map((m) => m[1]));
+  const [only] = projects;
+  return projects.size === 1 && (only === 'real-apps' || only === 'lint-flows') ? `-${only}` : '';
+}
+const suffix = (process.env.REPORT_SUFFIX ??= reportSuffix());
+
 export default defineConfig({
+  outputDir: `test-results${suffix}`,
   timeout: 30_000,
   expect: { timeout: 5_000 },
   fullyParallel: true,
@@ -18,8 +32,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: [
     ['list'],
-    ['html', { open: 'never' }],
-    ['junit', { outputFile: 'test-results/junit-web.xml' }],
+    ['html', { open: 'never', outputFolder: `playwright-report${suffix}` }],
+    ['junit', { outputFile: `test-results${suffix}/junit-${suffix.slice(1) || 'web'}.xml` }],
   ],
   use: {
     baseURL: process.env.BASE_URL ?? 'https://www.saucedemo.com',
@@ -31,7 +45,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'web', testDir: 'web/tests', use: { ...devices['Desktop Chrome'] } },
-    { name: 'codeless', testDir: 'web/codeless', testMatch: 'codeless.spec.ts', use: { ...devices['Desktop Chrome'] } },
+    { name: 'codeless', testDir: 'web/codeless', testMatch: ['codeless.spec.ts', 'steps.spec.ts'], use: { ...devices['Desktop Chrome'] } },
     { name: 'lint-flows', testDir: 'web/codeless', testMatch: 'lint.spec.ts' },
     { name: 'real-apps', testDir: 'web/codeless', testMatch: 'apps.spec.ts', use: { ...devices['Desktop Chrome'] } },
     // Uncomment for cross-browser runs:

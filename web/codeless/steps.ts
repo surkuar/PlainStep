@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import YAML from 'yaml';
-import { assertValidFlow } from './validate';
+import { assertValidApp, assertValidFlow } from './validate';
 
 /** Optional modifiers any object target can carry. */
 interface Scope {
@@ -84,9 +84,10 @@ export interface AppConfig {
 }
 
 export function loadApp(dir: string): AppConfig {
-  const app = YAML.parse(fs.readFileSync(path.join(dir, 'app.yaml'), 'utf8')) as AppConfig;
-  if (!app?.name || !app.baseUrl) throw new Error(`${dir}/app.yaml needs "name" and "baseUrl"`);
-  return app;
+  const file = path.join(dir, 'app.yaml');
+  const app: unknown = YAML.parse(fs.readFileSync(file, 'utf8'));
+  assertValidApp(app, file);
+  return app as AppConfig;
 }
 
 function builtIns(): Record<string, string> {
@@ -97,7 +98,21 @@ function builtIns(): Record<string, string> {
 export function loadFlow(file: string): Flow {
   const flow: unknown = YAML.parse(fs.readFileSync(file, 'utf8'));
   assertValidFlow(flow, file);
+  assertSubFlowsExist(flow as Flow, file);
   return flow as Flow;
+}
+
+/** runFlow paths are relative to the calling file's folder. */
+function assertSubFlowsExist(flow: Flow, file: string): void {
+  const problems = flow.steps.flatMap((step, i) => {
+    if (!('runFlow' in step)) return [];
+    const ref = typeof step.runFlow === 'string' ? step.runFlow : step.runFlow.file;
+    const target = path.join(path.dirname(file), ref);
+    return fs.existsSync(target) && fs.statSync(target).isFile() ? [] : [`step ${i + 1} (runFlow): no file "${ref}"`];
+  });
+  if (problems.length) {
+    throw new Error(`${path.basename(file)} is not a valid flow:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+  }
 }
 
 function lookup(key: string, env: FlowEnv): string {
@@ -123,27 +138,60 @@ function interpolate<T>(value: T, env: FlowEnv, depth = 0): T {
   return value;
 }
 
-type Purpose = 'click' | 'input' | 'select' | 'any';
+type Purpose = 'input' | 'select' | 'any';
 
-/**
- * Find a target. Text-based lookups can match several elements; `many: false`
- * (the default) narrows them to the first one, `many: true` keeps all of them
- * so `count` can count them.
- */
-function locate(page: Page, target: Target, purpose: Purpose, many = false): Locator {
-  if (typeof target === 'object' && target.in) {
-    const scope = page
-      .getByRole('listitem')
-      .or(page.getByRole('row'))
-      .filter({ hasText: target.in })
-      .last(); // innermost match when items are nested
-    return locateIn(scope, target, purpose, many);
-  }
-  return locateIn(page, target, purpose, many);
+/** How long a plain-text tap waits for a button or link of that name before using the text. */
+const LATE_CONTROL_MS = 1_000;
+/** How long see and seeText wait for an `in:` row, matching expect's timeout. */
+const SEE_ROW_MS = 5_000;
+
+interface Find {
+  /** Keep every match (for count and notSee) instead of narrowing to the first. */
+  many?: boolean;
+  /** Ignore hidden matches, so a hidden earlier one can't decide the result. */
+  visible?: boolean;
+  /** How long an `in:` target waits for its row to show up (0: until the test times out). Omit to not wait. */
+  rowTimeout?: number;
 }
 
-function locateIn(page: Page | Locator, target: Target, purpose: Purpose, many: boolean): Locator {
-  const one = (l: Locator) => (many ? l : l.first());
+/**
+ * Find a target. Text-based lookups can match several elements; they are
+ * narrowed to the first one unless `many` is set.
+ */
+async function locate(page: Page, target: Target, purpose: Purpose, find: Find = {}): Promise<Locator> {
+  const root = typeof target === 'object' && target.in ? await findRow(page, target.in, find.rowTimeout) : page;
+  return locateIn(root, target, purpose, find);
+}
+
+/**
+ * The list item or table row an `in:` target means. A row holding an element
+ * with exactly that text wins over rows that only contain it; several separate
+ * rows are an error, so a step never acts on the wrong one. Of nested rows, the
+ * innermost counts.
+ */
+async function findRow(page: Page, text: string, timeout?: number): Promise<Locator> {
+  const rows = page.getByRole('listitem').or(page.getByRole('row'));
+  const innermost = (set: Locator) => set.filter({ hasNot: set });
+  const exactText = page.getByText(text, { exact: true });
+  const partial = innermost(rows.filter({ hasText: text }));
+  const exact = innermost(rows.filter({ has: exactText }).or(rows.and(exactText)));
+
+  if (timeout !== undefined) {
+    // If no row ever shows, the step itself fails and reports what it waited for.
+    await partial.first().waitFor({ state: 'attached', timeout }).catch(() => {});
+  }
+  const exactCount = await exact.count();
+  const found = exactCount > 0 ? exact : partial;
+  const count = exactCount > 0 ? exactCount : await partial.count();
+  if (count > 1) {
+    throw new Error(`${count} rows match "${text}". Use text that appears in only one list item or table row`);
+  }
+  return found;
+}
+
+function locateIn(page: Page | Locator, target: Target, purpose: Purpose, { many, visible }: Find): Locator {
+  const shown = (l: Locator) => (visible ? l.filter({ visible: true }) : l);
+  const one = (l: Locator) => (many ? shown(l) : shown(l).first());
   if (typeof target === 'string') {
     if (purpose === 'input') {
       return one(page.getByLabel(target, { exact: true }).or(page.getByPlaceholder(target, { exact: true })));
@@ -151,30 +199,43 @@ function locateIn(page: Page | Locator, target: Target, purpose: Purpose, many: 
     if (purpose === 'select') {
       return one(page.getByRole('combobox', { name: target, exact: true }).or(page.getByLabel(target, { exact: true })));
     }
-    if (purpose === 'click') {
-      return one(
-        page
-          .getByRole('button', { name: target, exact: true })
-          .or(page.getByRole('link', { name: target, exact: true }))
-          .or(page.getByText(target, { exact: true })),
-      );
-    }
     return one(page.getByText(target, { exact: true }));
   }
   // A test id shared by a list of items (e.g. every product name) means the first one.
   if ('id' in target) return one(page.getByTestId(target.id));
-  if ('label' in target) return page.getByLabel(target.label, { exact: target.exact ?? true });
-  if ('placeholder' in target) return page.getByPlaceholder(target.placeholder, { exact: target.exact ?? true });
+  if ('label' in target) return shown(page.getByLabel(target.label, { exact: target.exact ?? true }));
+  if ('placeholder' in target) return shown(page.getByPlaceholder(target.placeholder, { exact: target.exact ?? true }));
   if ('text' in target) return one(page.getByText(target.text, { exact: target.exact ?? true }));
   if ('role' in target) {
-    return page.getByRole(target.role, target.name ? { name: target.name, exact: target.exact ?? true } : {});
+    return shown(page.getByRole(target.role, target.name ? { name: target.name, exact: target.exact ?? true } : {}));
   }
   throw new Error(`Unknown target: ${JSON.stringify(target)}`);
 }
 
+/**
+ * `tap: Some text` means the button or link with that name. Plain text is used
+ * only when there is none, after giving a late button a moment to appear.
+ */
+async function locateTapText(page: Page, name: string): Promise<Locator> {
+  const control = page
+    .getByRole('button', { name, exact: true })
+    .or(page.getByRole('link', { name, exact: true }))
+    .filter({ visible: true });
+  const text = page.getByText(name, { exact: true }).filter({ visible: true });
+  await control.or(text).first().waitFor();
+  const hasControl = await control
+    .first()
+    .waitFor({ timeout: LATE_CONTROL_MS })
+    .then(
+      () => true,
+      () => false,
+    );
+  return (hasControl ? control : text).first();
+}
+
 /** The dropdown for a select step: by its label/name, or the one that offers the option. */
-function locateSelect(page: Page, field: Target | undefined, option: string): Locator {
-  if (field !== undefined) return locate(page, field, 'select');
+async function locateSelect(page: Page, field: Target | undefined, option: string): Promise<Locator> {
+  if (field !== undefined) return locate(page, field, 'select', { rowTimeout: 0 });
   return page
     .locator('select')
     .filter({ has: page.locator('option', { hasText: option }) })
@@ -232,26 +293,48 @@ async function runSubFlow(
 
 async function runStep(page: Page, step: Step) {
   if ('open' in step) return void (await page.goto(step.open));
-  if ('tap' in step) return locate(page, step.tap, 'click').click();
-  if ('fill' in step) return locate(page, step.fill.field, 'input').fill(String(step.fill.value));
+  if ('tap' in step) {
+    const { tap } = step;
+    const target = typeof tap === 'string' ? await locateTapText(page, tap) : await locate(page, tap, 'any', { rowTimeout: 0 });
+    return target.click();
+  }
+  if ('fill' in step) {
+    return (await locate(page, step.fill.field, 'input', { rowTimeout: 0 })).fill(String(step.fill.value));
+  }
   if ('select' in step) {
     const { field, option } = step.select;
-    return void (await locateSelect(page, field, String(option)).selectOption(String(option)));
+    return void (await (await locateSelect(page, field, String(option))).selectOption(String(option)));
   }
-  if ('see' in step) return expect(locate(page, step.see, 'any')).toBeVisible();
-  if ('notSee' in step) return expect(locate(page, step.notSee, 'any')).toBeHidden();
-  if ('seeText' in step) return expect(locate(page, step.seeText.field, 'any')).toContainText(String(step.seeText.text));
+  if ('see' in step) {
+    return expect(await locate(page, step.see, 'any', { visible: true, rowTimeout: SEE_ROW_MS })).toBeVisible();
+  }
+  if ('notSee' in step) {
+    // Every match must be hidden or gone, not just the first one on the page.
+    return expect(await locate(page, step.notSee, 'any', { visible: true, many: true })).toHaveCount(0);
+  }
+  if ('seeText' in step) {
+    const field = await locate(page, step.seeText.field, 'any', { rowTimeout: SEE_ROW_MS });
+    return expect(field).toContainText(String(step.seeText.text));
+  }
   if ('seeUrl' in step) {
     // A plain value is a literal part of the URL; { matches: ... } is a regular expression.
     const url = step.seeUrl;
     return expect(page).toHaveURL(typeof url === 'string' ? new RegExp(escapeRegExp(url)) : new RegExp(url.matches));
   }
-  if ('count' in step) return expect(locate(page, step.count.field, 'any', true)).toHaveCount(Number(step.count.is));
+  if ('count' in step) {
+    const expected = Number(step.count.is);
+    if (!Number.isInteger(expected) || expected < 0) {
+      throw new Error(`count needs a whole number for "is", not "${step.count.is}"`);
+    }
+    return expect(await locate(page, step.count.field, 'any', { many: true })).toHaveCount(expected);
+  }
   if ('press' in step) return page.keyboard.press(step.press);
-  if ('check' in step) return locate(page, step.check, 'any').check();
-  if ('uncheck' in step) return locate(page, step.uncheck, 'any').uncheck();
-  if ('hover' in step) return locate(page, step.hover, 'any').hover();
-  if ('waitFor' in step) return locate(page, step.waitFor, 'any').waitFor({ state: 'visible' });
+  if ('check' in step) return (await locate(page, step.check, 'any', { rowTimeout: 0 })).check();
+  if ('uncheck' in step) return (await locate(page, step.uncheck, 'any', { rowTimeout: 0 })).uncheck();
+  if ('hover' in step) return (await locate(page, step.hover, 'any', { rowTimeout: 0 })).hover();
+  if ('waitFor' in step) {
+    return (await locate(page, step.waitFor, 'any', { visible: true, rowTimeout: 0 })).waitFor({ state: 'visible' });
+  }
   if ('wait' in step) return page.waitForTimeout(step.wait);
   throw new Error(
     `Unknown step "${Object.keys(step)[0]}". Supported: open, tap, fill, select, see, notSee, seeText, seeUrl, count, press, check, uncheck, hover, runFlow, waitFor, wait`,

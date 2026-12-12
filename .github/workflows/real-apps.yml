@@ -80,8 +80,8 @@ jobs:
         with:
           name: real-apps-web-report
           path: |
-            playwright-report/
-            test-results/
+            playwright-report-real-apps/
+            test-results-real-apps/
           retention-days: 14
 
   android:

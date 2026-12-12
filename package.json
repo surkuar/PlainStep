@@ -12,6 +12,7 @@
     "lint:flows": "playwright test --project=lint-flows --reporter=list",
     "record:web": "node web/record.mts",
     "report:web": "playwright show-report",
+    "report:real-apps": "playwright show-report playwright-report-real-apps",
     "report:dashboard": "node reporting/dashboard.mts --out dashboard/index.html Web=test-results/junit-web.xml",
     "test:mobile": "maestro test mobile/.maestro",
     "studio:mobile": "maestro studio",

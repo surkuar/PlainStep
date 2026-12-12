@@ -2,6 +2,7 @@
   // Autocomplete and red squiggles for codeless flows (needs the YAML extension,
   // recommended in extensions.json). The same schema is checked when a flow loads.
   "yaml.schemas": {
+    "./web/codeless/app.schema.json": "web/codeless/apps/*/app.yaml",
     "./web/codeless/flow.schema.json": [
       "web/codeless/flows/**/*.yaml",
       "web/codeless/apps/*/*.yaml",

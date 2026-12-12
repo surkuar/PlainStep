@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { APPS_DIR, FLOWS_DIR, loadApp, loadFlow } from './steps';
-import { flowProblems } from './validate';
+import { appProblems, flowProblems } from './validate';
 
 const isYaml = (f: string) => f.endsWith('.yaml') || f.endsWith('.yml');
 
@@ -32,6 +32,33 @@ for (const file of [...yamlFiles(FLOWS_DIR), ...yamlFiles(APPS_DIR)]) {
     });
   }
 }
+
+test.describe('file and settings checks', () => {
+  test('a runFlow file that does not exist', ({}, testInfo) => {
+    const file = testInfo.outputPath('flow.yaml');
+    fs.writeFileSync(file, 'name: x\nsteps:\n  - runFlow: common/nope.yaml\n');
+    expect(() => loadFlow(file)).toThrow('step 1 (runFlow): no file "common/nope.yaml"');
+  });
+
+  test('a count that is not a number', () => {
+    const count = (is: unknown) => flowProblems({ name: 'x', steps: [{ count: { field: 'a', is } }] });
+    expect(count('two')).toEqual(['step 1 (count.is): "two" must be a number or a ${VAR}']);
+    expect(count('${TOTAL}')).toEqual([]);
+    expect(count(2)).toEqual([]);
+  });
+
+  test('a misspelt app setting', () => {
+    expect(appProblems({ name: 'x', baseUrl: 'http://localhost:3000', testIDAttribute: 'data-testid' })).toEqual([
+      expect.stringMatching(/^unknown field "testIDAttribute" \(did you mean "testIdAttribute"\?\)/),
+    ]);
+  });
+
+  test('a base URL that is not a web address', () => {
+    expect(appProblems({ name: 'x', baseUrl: 'not a url' })).toEqual([
+      '"baseUrl": "not a url" must be a web address starting with http:// or https://',
+    ]);
+  });
+});
 
 // The checker itself: a few common mistakes and the message each one gets.
 test.describe('flow checker', () => {

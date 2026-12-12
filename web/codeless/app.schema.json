@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/surkuar/codeless-e2e/web/codeless/app.schema.json",
+  "title": "Real-app settings (app.yaml)",
+  "type": "object",
+  "required": ["name", "baseUrl"],
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "description": "Shown as the group title in the report." },
+    "baseUrl": {
+      "type": "string",
+      "pattern": "^https?://[^\\s/?#]+\\S*$",
+      "patternHint": "must be a web address starting with http:// or https://",
+      "description": "Where the app runs, e.g. http://localhost:3000."
+    },
+    "baseUrlEnv": { "type": "string", "minLength": 1, "description": "Environment variable that overrides baseUrl." },
+    "testIdAttribute": { "type": "string", "minLength": 1, "description": "Attribute that { id: ... } targets read. Default: data-test." },
+    "tags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Extra tags for every flow of this app." }
+  }
+}

@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { Ajv, type ErrorObject } from 'ajv';
+import { Ajv, type ErrorObject, type ValidateFunction } from 'ajv';
 
 export const SCHEMA_FILE = path.join(__dirname, 'flow.schema.json');
 
@@ -20,12 +20,32 @@ const validate = new Ajv({ allErrors: true, strict: false, verbose: true }).comp
 const isTarget = (e: ErrorObject) =>
   e.parentSchema === schema.definitions.target || e.parentSchema === schema.definitions.target.then;
 
+const appSchema = JSON.parse(fs.readFileSync(path.join(__dirname, 'app.schema.json'), 'utf8'));
+const validateApp = new Ajv({ allErrors: true, strict: false, verbose: true }).compile(appSchema);
+
 /** Returns the problems in a parsed flow, one plain-English line each (empty when valid). */
 export function flowProblems(flow: unknown): string[] {
-  if (validate(flow)) return [];
-  const errors = (validate.errors ?? []).filter((e) => !isNoise(e));
-  const lines = errors.map((e) => `${where(e.instancePath, flow)}${explain(e, flow)}`);
+  return problemsFrom(validate, flow);
+}
+
+/** The same for a parsed app.yaml. */
+export function appProblems(app: unknown): string[] {
+  return problemsFrom(validateApp, app);
+}
+
+function problemsFrom(check: ValidateFunction, data: unknown): string[] {
+  if (check(data)) return [];
+  const errors = (check.errors ?? []).filter((e) => !isNoise(e));
+  const lines = errors.map((e) => `${where(e.instancePath, data)}${explain(e, data)}`);
   return [...new Set(lines)];
+}
+
+/** Throws one error listing every problem in an app.yaml. */
+export function assertValidApp(app: unknown, file: string): void {
+  const problems = appProblems(app);
+  if (problems.length === 0) return;
+  const name = `${path.basename(path.dirname(file))}/${path.basename(file)}`;
+  throw new Error(`${name} is not valid:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
 }
 
 /** Throws one error listing every problem, prefixed with the file name. */
@@ -90,6 +110,8 @@ function explain(e: ErrorObject, flow: unknown): string {
       if (isTarget(e)) return `must be ${TARGET_KINDS}`;
       return `must be ${String(p.type).replace(/,/g, ' or ')}`;
     }
+    case 'pattern':
+      return `"${String(valueAt(flow, e.instancePath))}" ${(e.parentSchema as { patternHint?: string }).patternHint ?? 'is not valid'}`;
     case 'enum': {
       const value = String(valueAt(flow, e.instancePath));
       const hint = closest(value, (p.allowedValues as string[]) ?? []);

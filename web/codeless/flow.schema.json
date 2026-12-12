@@ -125,7 +125,12 @@
           "additionalProperties": false,
           "properties": {
             "field": { "$ref": "#/definitions/target" },
-            "is": { "type": ["integer", "string"], "minimum": 0 }
+            "is": {
+              "type": ["integer", "string"],
+              "minimum": 0,
+              "pattern": "^\\$\\{\\w+\\}$",
+              "patternHint": "must be a number or a ${VAR}"
+            }
           }
         },
         "press": { "type": "string", "minLength": 1, "description": "Press a key such as Enter or Escape." },

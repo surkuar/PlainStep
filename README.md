@@ -23,6 +23,7 @@ npm run test:web:smoke    # only tests tagged smoke (quick check)
 npm run record:web        # record steps against BASE_URL (default saucedemo.com)
 npm run lint:flows        # check every YAML flow for mistakes, no browser needed
 npm run report:web        # open Playwright's detailed HTML report
+npm run report:real-apps  # the same for the last test:real-apps run
 npm run report:dashboard  # build the results dashboard in dashboard/index.html
 ```
 
@@ -54,6 +55,9 @@ visible text, or `{ id: ... }` for a test id attribute (`data-test` by default; 
 `{ role: ..., name: ... }` match the whole text; add `exact: false` to match part of it.
 Add `in: Some text` to an object target to look only inside the list item or
 table row containing that text, e.g. `check: { role: checkbox, in: Buy milk }`.
+A row with exactly that text wins; if several rows only contain it, the step fails.
+`tap: Some text` clicks the button or link with that name, or the plain text when
+there is none. `see` passes if any match is visible; `notSee` needs all of them gone.
 `${UNIQUE}` is a fresh value per test for data that must not collide between runs.
 Every step already waits for its target (up to 5 s for `see`), so a fixed `wait`
 is rarely needed and makes tests slow and flaky. For a page that takes longer,
@@ -64,7 +68,8 @@ Every flow is checked against `web/codeless/flow.schema.json` before it runs, so
 typo fails with the file, step number and problem (for example
 `step 4: unknown action "taps" (did you mean "tap"?)`, or two actions on one line).
 In VS Code, install the recommended YAML extension: flows then get autocomplete and
-red squiggles as you type. `npm run lint:flows` checks all flows at once.
+red squiggles as you type. `npm run lint:flows` checks all flows at once, including
+that `runFlow` files exist and that each `app.yaml` is valid.
 
 ## Real open-source apps
 
@@ -125,5 +130,5 @@ cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 
 ## Status
 
-- Web: 8 tests (4 TypeScript, 4 codeless YAML), type-checked and passing in CI on every push.
+- Web: TypeScript tests, codeless YAML flows and tests of the step runner, type-checked in CI. Check the Actions tab for the latest result.
 - Mobile: 5 Maestro flows run on an Android emulator on every push and on an iPhone simulator on main. Check the Actions tab for the latest result.

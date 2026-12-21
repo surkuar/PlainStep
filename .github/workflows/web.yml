@@ -54,6 +54,19 @@ jobs:
       - run: npm run typecheck
       - name: Check codeless flows against the schema
         run: npm run lint:flows
+      # Pull requests: the smoke tests and the runner's own tests (fast).
+      # Pushes to main: everything in Chromium. Nightly and manual runs: also
+      # Firefox, WebKit (Safari) and a phone-sized screen.
+      - name: Pick what to run
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$EVENT" in
+            pull_request) echo "script=test:web:smoke" >> "$GITHUB_OUTPUT"; echo "browsers=chromium" >> "$GITHUB_OUTPUT" ;;
+            schedule|workflow_dispatch) echo "script=test:web:all-browsers" >> "$GITHUB_OUTPUT"; echo "browsers=chromium firefox webkit" >> "$GITHUB_OUTPUT" ;;
+            *) echo "script=test:web" >> "$GITHUB_OUTPUT"; echo "browsers=chromium" >> "$GITHUB_OUTPUT" ;;
+          esac
       - name: Playwright version (browser cache key)
         id: pw
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -62,15 +75,25 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-      - name: Install Chromium
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ steps.scope.outputs.browsers }}
+      - name: Install browsers
         if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
-      - name: Install Chromium's system libraries (browser restored from cache)
+        env:
+          BROWSERS: ${{ steps.scope.outputs.browsers }}
+        run: |
+          # shellcheck disable=SC2086 # one word per browser
+          npx playwright install --with-deps $BROWSERS
+      - name: Install the browsers' system libraries (browsers restored from cache)
         if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
-      - name: Run code + codeless web tests
-        run: npx playwright test --project=web --project=codeless
+        env:
+          BROWSERS: ${{ steps.scope.outputs.browsers }}
+        run: |
+          # shellcheck disable=SC2086 # one word per browser
+          npx playwright install-deps $BROWSERS
+      - name: Run web tests (${{ steps.scope.outputs.script }})
+        env:
+          SCRIPT: ${{ steps.scope.outputs.script }}
+        run: npm run "$SCRIPT"
       - name: Upload HTML report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -44,7 +44,8 @@
   ],
   "scripts": {
     "test:web": "playwright test --project=web --project=codeless",
-    "test:web:smoke": "playwright test --project=web --project=codeless --grep @smoke",
+    "test:web:smoke": "playwright test --project=web --project=codeless --grep \"@smoke|steps.spec\"",
+    "test:web:all-browsers": "playwright test --project=web --project=codeless --project=web-firefox --project=codeless-firefox --project=web-webkit --project=codeless-webkit --project=web-mobile --project=codeless-mobile",
     "test:real-apps": "playwright test --project=real-apps",
     "test:real-apps:local": "node scripts/real-apps.mjs",
     "test:web:codeless": "playwright test --project=codeless",

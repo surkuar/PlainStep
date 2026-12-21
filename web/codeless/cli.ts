@@ -21,8 +21,7 @@ Commands:
 `;
 
 const SAMPLE_FLOW = `# A PlainStep flow: one step per line, in plain words.
-# Steps: open, tap, fill, select, see, notSee, seeText, seeUrl, count, press,
-# check, uncheck, hover, runFlow, waitFor, wait
+# Every step and what it does: https://github.com/surkuar/PlainStep#a-codeless-web-test
 name: Visitor sees the example page
 tags: [smoke]
 steps:

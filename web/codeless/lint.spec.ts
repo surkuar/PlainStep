@@ -40,6 +40,18 @@ test.describe('file and settings checks', () => {
     expect(() => loadFlow(file)).toThrow('step 1 (runFlow): no file "common/nope.yaml"');
   });
 
+  test('a runFlow inside an if step that does not exist', ({}, testInfo) => {
+    const file = testInfo.outputPath('flow.yaml');
+    fs.writeFileSync(file, 'name: x\nsteps:\n  - if:\n      visible: Banner\n      then:\n        - runFlow: common/nope.yaml\n');
+    expect(() => loadFlow(file)).toThrow('step 1.1 (runFlow): no file "common/nope.yaml"');
+  });
+
+  test('a screenshot name that is not a file name', () => {
+    expect(flowProblems({ name: 'x', steps: [{ screenshot: 'a/b' }] })).toEqual([
+      'step 1 (screenshot): "a/b" must be a file name: letters, digits, dots, dashes and underscores',
+    ]);
+  });
+
   test('a count that is not a number', () => {
     const count = (is: unknown) => flowProblems({ name: 'x', steps: [{ count: { field: 'a', is } }] });
     expect(count('two')).toEqual(['step 1 (count.is): "two" must be a number or a ${VAR}']);

@@ -49,7 +49,8 @@ npm ci
 npx playwright install chromium
 npm run test:web          # all web tests (code + codeless)
 npm run test:web:codeless # only the YAML flows
-npm run test:web:smoke    # only tests tagged smoke (quick check)
+npm run test:web:smoke    # only tests tagged smoke, plus the runner's own tests (quick check)
+npm run test:web:all-browsers # all tests in Chromium, Firefox, WebKit and a phone-sized screen
 npm run record:web        # record steps against BASE_URL (default saucedemo.com)
 npm run lint:flows        # check every YAML flow for mistakes, no browser needed
 npm run report:web        # open Playwright's detailed HTML report
@@ -78,8 +79,10 @@ steps:
   - see: Thank you for your order!
 ```
 
-Steps: `open`, `tap`, `fill`, `select`, `see`, `notSee`, `seeText`, `seeUrl`,
-`count`, `press`, `check`, `uncheck`, `hover`, `runFlow`, `waitFor`, `wait`. Targets are
+Steps: `open`, `tap`, `doubleTap`, `fill`, `select`, `check`, `uncheck`, `hover`,
+`press`, `upload`, `download`, `see`, `notSee`, `seeText`, `seeValue`, `seeTitle`,
+`seeChecked`, `notSeeChecked`, `seeUrl`, `count`, `screenshot`, `if`, `runFlow`,
+`waitFor`, `wait`. Targets are
 visible text, or `{ id: ... }` for a test id attribute (`data-test` by default; the first one if several share it).
 `{ label: ... }`, `{ placeholder: ... }`, `{ text: ... }` and
 `{ role: ..., name: ... }` match the whole text; add `exact: false` to match part of it.
@@ -92,6 +95,23 @@ there is none. `see` passes if any match is visible; `notSee` needs all of them 
 Every step already waits for its target (up to 5 s for `see`), so a fixed `wait`
 is rarely needed and makes tests slow and flaky. For a page that takes longer,
 use `waitFor: <target>`, which waits until the target shows.
+A few of the newer steps, in one example:
+
+```yaml
+steps:
+  - if:                              # only when the cookie banner shows up
+      visible: We use cookies
+      then:
+        - tap: Accept
+  - seeValue: { field: Email, value: ada@example.com }
+  - seeTitle: Settings               # the page title contains this
+  - seeChecked: { label: Remember me }
+  - doubleTap: Buy milk              # e.g. to edit a list item
+  - upload: { field: Open SVG, file: files/logo.svg }   # relative to the flow file
+  - download: { tap: Download, name: result.svg }
+  - screenshot: settings-page        # attached to the HTML report
+```
+
 Developers add new step types in `web/codeless/steps.ts` and in `web/codeless/flow.schema.json`.
 
 Every flow is checked against `web/codeless/flow.schema.json` before it runs, so a
@@ -100,6 +120,30 @@ typo fails with the file, step number and problem (for example
 In VS Code, install the recommended YAML extension: flows then get autocomplete and
 red squiggles as you type. `npm run lint:flows` checks all flows at once, including
 that `runFlow` files exist and that each `app.yaml` is valid.
+
+## Tags
+
+Give a flow tags to run a group of tests:
+
+```yaml
+name: Shopper logs in
+tags: [smoke, login]
+steps: ...
+```
+
+Each tag becomes a Playwright tag with an `@` in front (`@smoke`, `@login`), so
+you pick tests with `--grep`:
+
+```bash
+npm run test:web:smoke                  # @smoke flows and TypeScript tests, plus the runner's own tests
+npx playwright test --grep @login       # one tag
+npx playwright test --grep-invert @slow # everything except one tag
+```
+
+TypeScript tests use the same tags in their title or options, e.g.
+`test('login works', { tag: '@smoke' }, ...)`. Real-app flows are also tagged with
+their app's folder name (`@gitea`, `@todomvc`). Mobile flows use Maestro tags:
+`maestro test --include-tags smoke mobile/.maestro`.
 
 ## Real open-source apps
 
@@ -160,8 +204,8 @@ cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 - `ci.yml`: on every PR (required to merge): `npm audit`, type check, flow check, workflow linters, and a build of the npm package that is installed in a fresh project and run.
 - `codeql.yml`, `dependency-review.yml`, `scorecard.yml`: security scanning.
 - `release.yml`: publishes to npm when a `v*` tag is pushed.
-- `web.yml`: type check, flow check (`lint:flows`), then all Playwright tests; HTML report, traces and videos uploaded as artifacts.
-- `mobile.yml`: the same Maestro flows on an Android emulator (Linux) on pushes and PRs, and on an iPhone simulator (macOS) on pushes to main, nightly and on demand (Actions > Mobile E2E > Run workflow, where you can also pick the macOS image), to save macOS minutes. If the iOS job never gets a macOS runner, the `ios-ran` check fails so the gap is visible. JUnit results and screenshots uploaded.
+- `web.yml`: type check and flow check, then the web tests: on pull requests only the smoke tests and the runner's own tests (`test:web:smoke`), on pushes to main all tests in Chromium (`test:web`), and nightly also in Firefox, WebKit and on a phone-sized screen (`test:web:all-browsers`). HTML report, traces and videos uploaded as artifacts. Browsers are cached.
+- `mobile.yml`: the same Maestro flows on an Android emulator (Linux) on pushes and PRs, and on an iPhone simulator (macOS) on pushes to main, nightly and on demand (Actions > Mobile E2E > Run workflow, where you can also pick the macOS image), to save macOS minutes. If the iOS job never gets a macOS runner, the `ios-ran` check fails so the gap is visible. JUnit results and screenshots uploaded. The Android emulator's booted state is cached, so later runs skip the cold boot.
 
 ## Status
 
@@ -175,6 +219,14 @@ changes to [CHANGELOG.md](CHANGELOG.md), merge, then push a matching tag
 (`git tag v0.2.0 && git push origin v0.2.0`). The `release.yml` workflow tests the packed package and
 publishes it with provenance (npm trusted publishing, no token in the repo).
 `npm run test:package` runs the same package check locally.
+
+## Contributing and hand-off
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): where to add a flow, how to name it, what to
+  do when a selector breaks, and what a pull request needs to merge.
+- [docs/HANDOFF.md](docs/HANDOFF.md): the guide for the team that owns the suite:
+  who writes what, day-to-day work, adding a step type, CI, and pointing it at
+  your own app.
 
 ## Security
 

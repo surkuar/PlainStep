@@ -53,13 +53,15 @@ function lint(paths: string[]): number {
 }
 
 function writeIfMissing(file: string, content: string): void {
-  if (fs.existsSync(file)) {
-    console.log(`skipped ${rel(file)} (already exists)`);
-    return;
-  }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
-  console.log(`created ${rel(file)}`);
+  try {
+    // "wx" creates the file and fails if it exists, in one step (no check-then-write race).
+    fs.writeFileSync(file, content, { flag: 'wx' });
+    console.log(`created ${rel(file)}`);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    console.log(`skipped ${rel(file)} (already exists)`);
+  }
 }
 
 function init(folder = '.'): number {

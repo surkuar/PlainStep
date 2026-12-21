@@ -10,3 +10,5 @@ mobile/report/
 mobile/real-apps/apps/
 dashboard/
 /actionlint
+dist/
+*.tgz

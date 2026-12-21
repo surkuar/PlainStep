@@ -69,6 +69,7 @@ export interface FlowEnv {
 }
 
 export const ENV_PREFIX = 'E2E_';
+/** This repo's demo flows (not part of the npm package). */
 export const FLOWS_DIR = path.join(__dirname, 'flows');
 /** One folder per real application, each with an app.yaml (see apps.spec.ts). */
 export const APPS_DIR = path.join(__dirname, 'apps');
@@ -255,13 +256,13 @@ function describe(step: Step): string {
 /**
  * Run a test flow. Its own env values are fixed (they win over E2E_ variables).
  * `dir` is the flow's folder: runFlow paths are resolved from it, so every app
- * under apps/ keeps its own shared sub-flows.
+ * under apps/ keeps its own shared sub-flows. Defaults to the working directory.
  */
-export async function runFlow(page: Page, flow: Flow, dir = FLOWS_DIR) {
+export async function runFlow(page: Page, flow: Flow, dir = process.cwd()) {
   await runSteps(page, flow.steps, { fixed: { ...flow.env }, defaults: {}, builtIns: builtIns() }, dir);
 }
 
-export async function runSteps(page: Page, steps: Step[], env: FlowEnv, dir = FLOWS_DIR) {
+export async function runSteps(page: Page, steps: Step[], env: FlowEnv, dir = process.cwd()) {
   for (const raw of steps) {
     await test.step(describe(raw), async () => {
       if ('runFlow' in raw) return runSubFlow(page, raw.runFlow, env, dir);

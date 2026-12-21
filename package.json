@@ -1,8 +1,46 @@
 {
   "name": "plainstep",
   "version": "0.1.0",
-  "private": true,
-  "description": "PlainStep: plain-language end-to-end tests for web (Playwright) and mobile (Maestro), with a TypeScript escape hatch",
+  "description": "Plain-language end-to-end tests: write each step in YAML the way you would explain it, and PlainStep runs it with Playwright.",
+  "keywords": [
+    "e2e",
+    "end-to-end",
+    "testing",
+    "test-automation",
+    "codeless",
+    "no-code",
+    "playwright",
+    "yaml",
+    "qa"
+  ],
+  "homepage": "https://github.com/surkuar/PlainStep#readme",
+  "bugs": {
+    "url": "https://github.com/surkuar/PlainStep/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/surkuar/PlainStep.git"
+  },
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./flow.schema.json": "./dist/flow.schema.json",
+    "./app.schema.json": "./dist/app.schema.json",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "plainstep": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "test:web": "playwright test --project=web --project=codeless",
     "test:web:smoke": "playwright test --project=web --project=codeless --grep @smoke",
@@ -16,21 +54,24 @@
     "report:dashboard": "node reporting/dashboard.mts --out dashboard/index.html Web=test-results/junit-web.xml",
     "test:mobile": "maestro test mobile/.maestro",
     "studio:mobile": "maestro studio",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node scripts/copy-schemas.mjs",
+    "prepack": "npm run build",
+    "test:package": "node scripts/test-package.mjs"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "yaml": "^2.6.0"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.51.0 <2"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
-    "ajv": "^8.20.0",
-    "typescript": "^7.1.2",
-    "yaml": "^2.6.0"
+    "typescript": "^7.1.2"
   },
   "engines": {
-    "node": ">=26"
-  },
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/surkuar/PlainStep.git"
+    "node": ">=22"
   }
 }

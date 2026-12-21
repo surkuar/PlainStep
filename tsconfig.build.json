@@ -1,0 +1,13 @@
+{
+  // Compiles the npm package (the runner, CLI and types) into dist/.
+  // Run with: npm run build
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "web/codeless",
+    "outDir": "dist",
+    "declaration": true,
+    "noEmit": false
+  },
+  "include": [],
+  "files": ["web/codeless/index.ts", "web/codeless/cli.ts"]
+}

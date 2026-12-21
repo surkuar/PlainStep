@@ -23,7 +23,7 @@ jobs:
   checks:
     name: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +38,12 @@ jobs:
       - run: npm run typecheck
       - name: Check codeless flows against the schema
         run: npm run lint:flows
+      - name: Build the npm package
+        run: npm run build
+      - name: Install the package in a fresh project and run a flow with it
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:package
       - name: Lint workflow files (actionlint)
         run: |
           bash <(curl -fsSL "https://raw.githubusercontent.com/rhysd/actionlint/v${ACTIONLINT_VERSION}/scripts/download-actionlint.bash") "$ACTIONLINT_VERSION"

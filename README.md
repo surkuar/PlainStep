@@ -13,6 +13,30 @@ End-to-end tests for web and mobile in one repo and one CI pipeline, with two wa
 Demo targets (public): [Sauce Demo](https://www.saucedemo.com) for web and
 Sauce Labs [My Demo App RN v1.3.0](https://github.com/saucelabs/my-demo-app-rn/releases/tag/v1.3.0) for mobile.
 
+## Use PlainStep in your own project
+
+PlainStep is also an npm package (web only; the mobile flows run on Maestro).
+It needs Node.js 22 or newer and `@playwright/test` 1.51 or newer.
+
+```bash
+npm install -D @playwright/test plainstep
+npx playwright install chromium
+npx plainstep init        # adds flows/01_example.yaml and tests/plainstep.spec.ts
+npx playwright test       # runs every flow in flows/ as a test
+npx plainstep lint        # checks the flows for mistakes, no browser needed
+```
+
+The spec file is two lines:
+
+```ts
+import { defineFlowTests } from 'plainstep';
+defineFlowTests({ dir: 'flows' });
+```
+
+Flows in `flows/common/` are shared sub-flows, run only through `runFlow`. For
+autocomplete in VS Code, point the YAML extension at the schema that
+`npx plainstep schema` prints (`node_modules/plainstep/dist/flow.schema.json`).
+
 ## Quick start (web)
 
 Node 26 (the version in `.nvmrc`; `nvm use` or `fnm use` picks it up). CI uses the same file.
@@ -128,6 +152,9 @@ GitHub Actions runs on pushes and PRs that touch the files each workflow tests
 (path filters), plus a nightly run and Run workflow on demand. A new push to a PR
 cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 
+- `ci.yml`: on every PR (required to merge): `npm audit`, type check, flow check, workflow linters, and a build of the npm package that is installed in a fresh project and run.
+- `codeql.yml`, `dependency-review.yml`, `scorecard.yml`: security scanning.
+- `release.yml`: publishes to npm when a GitHub release is published.
 - `web.yml`: type check, flow check (`lint:flows`), then all Playwright tests; HTML report, traces and videos uploaded as artifacts.
 - `mobile.yml`: the same Maestro flows on an Android emulator (Linux) on pushes and PRs, and on an iPhone simulator (macOS) on pushes to main, nightly and on demand (Actions > Mobile E2E > Run workflow, where you can also pick the macOS image), to save macOS minutes. If the iOS job never gets a macOS runner, the `ios-ran` check fails so the gap is visible. JUnit results and screenshots uploaded.
 
@@ -135,6 +162,14 @@ cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 
 - Web: TypeScript tests, codeless YAML flows and tests of the step runner, type-checked in CI. Check the Actions tab for the latest result.
 - Mobile: 5 Maestro flows run on an Android emulator on every push and on an iPhone simulator on main. Check the Actions tab for the latest result.
+
+## Releases
+
+Releases go to npm from GitHub: bump `version` in `package.json`, add the
+changes to [CHANGELOG.md](CHANGELOG.md), merge, then publish a GitHub release
+tagged `v<version>`. The `release.yml` workflow tests the packed package and
+publishes it with provenance (npm trusted publishing, no token in the repo).
+`npm run test:package` runs the same package check locally.
 
 ## Security
 

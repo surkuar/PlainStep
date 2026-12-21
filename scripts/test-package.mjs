@@ -43,7 +43,8 @@ const tarball = path.join(repo, packed.filename);
 // 2. Install it in a fresh project.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plainstep-pkg-'));
 fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'try-plainstep', private: true }));
-const pw = pkg.devDependencies['@playwright/test'];
+// The same Playwright version as this repo, so CI's cached browser fits.
+const pw = JSON.parse(fs.readFileSync('node_modules/@playwright/test/package.json', 'utf8')).version;
 run(npm, ['install', '--no-audit', '--no-fund', tarball, `@playwright/test@${pw}`], dir);
 check(true, `installed ${packed.filename} with @playwright/test@${pw}`);
 

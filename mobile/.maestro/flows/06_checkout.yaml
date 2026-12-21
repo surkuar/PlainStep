@@ -1,0 +1,108 @@
+appId: com.saucelabs.mydemoapp.rn
+name: Logged-in shopper buys a backpack
+tags:
+  - smoke
+---
+# The same journey as the web checkout flow: log in, add a product, enter the
+# shipping address and a card, place the order and see the confirmation.
+- runFlow: ../subflows/launch.yaml
+- runFlow:
+    file: ../subflows/login.yaml
+    env:
+      USERNAME: bob@example.com
+      PASSWORD: "10203040"
+- extendedWaitUntil:
+    visible: "Products"
+    timeout: 15000
+- runFlow:
+    file: ../subflows/open_product.yaml
+    env:
+      PRODUCT: Sauce Labs Backpack
+- runFlow:
+    file: ../subflows/tap_id.yaml
+    env:
+      ID: "Add To Cart button"
+- runFlow: ../subflows/open_cart.yaml
+- runFlow:
+    file: ../subflows/tap_id.yaml
+    env:
+      ID: "Proceed To Checkout button"
+
+# Shipping address (required fields only). Field ids end in "* input field";
+# the "*" is escaped because Maestro selectors are regular expressions.
+- extendedWaitUntil:
+    visible: "Enter a shipping address"
+    timeout: 10000
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "Full Name\\* input field"
+      TEXT: Rebecca Winter
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "Address Line 1\\* input field"
+      TEXT: Mandorley 112
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "City\\* input field"
+      TEXT: Truro
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "Zip Code\\* input field"
+      TEXT: "89750"
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "Country\\* input field"
+      TEXT: United Kingdom
+- runFlow:
+    file: ../subflows/tap_id.yaml
+    env:
+      ID: "To Payment button"
+
+# Payment: a test Visa number that passes the app's card check. The app
+# formats it as "4111 1111 1111 1111" and the date as "12/30" while typing.
+- extendedWaitUntil:
+    visible: "Enter a payment method"
+    timeout: 10000
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "Full Name\\* input field"
+      TEXT: Rebecca Winter
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "Card Number\\* input field"
+      TEXT: "4111111111111111"
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "Expiration Date\\* input field"
+      TEXT: "1230"
+- runFlow:
+    file: ../subflows/fill_id.yaml
+    env:
+      ID: "Security Code\\* input field"
+      TEXT: "123"
+- runFlow:
+    file: ../subflows/tap_id.yaml
+    env:
+      ID: "Review Order button"
+
+# Review: the order holds the backpack, then place it.
+- extendedWaitUntil:
+    visible: "Review your order"
+    timeout: 10000
+- assertVisible: "Sauce Labs Backpack"
+- runFlow:
+    file: ../subflows/tap_id.yaml
+    env:
+      ID: "Place Order button"
+- extendedWaitUntil:
+    visible: "Checkout Complete"
+    timeout: 10000
+- assertVisible: "Thank you for your order"

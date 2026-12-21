@@ -70,7 +70,21 @@ jobs:
           docker exec -u git gitea gitea admin user create --admin --username e2e \
             --password "$E2E_GITEA_PASSWORD" --email e2e@example.com --must-change-password=false
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Playwright version (browser cache key)
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Chromium
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium's system libraries (browser restored from cache)
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - name: Run real-app flows
         run: npx playwright test --project=real-apps
       - name: Gitea logs

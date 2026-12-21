@@ -164,7 +164,7 @@ cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 ## Status
 
 - Web: TypeScript tests, codeless YAML flows and tests of the step runner, type-checked in CI. Check the Actions tab for the latest result.
-- Mobile: 5 Maestro flows run on an Android emulator on every push and on an iPhone simulator on main. Check the Actions tab for the latest result.
+- Mobile: 6 Maestro flows (browse, login, locked-out user, add to cart, quantity, checkout) run on an Android emulator on every push and on an iPhone simulator on main. Check the Actions tab for the latest result.
 
 ## Releases
 

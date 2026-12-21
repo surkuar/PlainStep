@@ -1,0 +1,36 @@
+# Reusable sub-flow: type into an input found by the app's test id.
+# Scrolls to the field first (forms can be longer than the screen), then hides
+# the keyboard so it doesn't cover the next field or button.
+# Selectors are regular expressions, so escape a literal "*" as "\\*":
+#   - runFlow:
+#       file: ../subflows/fill_id.yaml
+#       env:
+#         ID: "City\\* input field"
+#         TEXT: Truro
+appId: com.saucelabs.mydemoapp.rn
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: ${ID}
+          direction: DOWN
+          timeout: 10000
+      - tapOn: ${ID}
+      - inputText: ${TEXT}
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: ${ID}
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          id: ${ID}
+      - inputText: ${TEXT}
+      - hideKeyboard

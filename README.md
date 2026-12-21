@@ -49,7 +49,8 @@ npm ci
 npx playwright install chromium
 npm run test:web          # all web tests (code + codeless)
 npm run test:web:codeless # only the YAML flows
-npm run test:web:smoke    # only tests tagged smoke (quick check)
+npm run test:web:smoke    # only tests tagged smoke, plus the runner's own tests (quick check)
+npm run test:web:all-browsers # all tests in Chromium, Firefox, WebKit and a phone-sized screen
 npm run record:web        # record steps against BASE_URL (default saucedemo.com)
 npm run lint:flows        # check every YAML flow for mistakes, no browser needed
 npm run report:web        # open Playwright's detailed HTML report
@@ -158,8 +159,8 @@ cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 - `ci.yml`: on every PR (required to merge): `npm audit`, type check, flow check, workflow linters, and a build of the npm package that is installed in a fresh project and run.
 - `codeql.yml`, `dependency-review.yml`, `scorecard.yml`: security scanning.
 - `release.yml`: publishes to npm when a `v*` tag is pushed.
-- `web.yml`: type check, flow check (`lint:flows`), then all Playwright tests; HTML report, traces and videos uploaded as artifacts.
-- `mobile.yml`: the same Maestro flows on an Android emulator (Linux) on pushes and PRs, and on an iPhone simulator (macOS) on pushes to main, nightly and on demand (Actions > Mobile E2E > Run workflow, where you can also pick the macOS image), to save macOS minutes. If the iOS job never gets a macOS runner, the `ios-ran` check fails so the gap is visible. JUnit results and screenshots uploaded.
+- `web.yml`: type check and flow check, then the web tests: on pull requests only the smoke tests and the runner's own tests (`test:web:smoke`), on pushes to main all tests in Chromium (`test:web`), and nightly also in Firefox, WebKit and on a phone-sized screen (`test:web:all-browsers`). HTML report, traces and videos uploaded as artifacts. Browsers are cached.
+- `mobile.yml`: the same Maestro flows on an Android emulator (Linux) on pushes and PRs, and on an iPhone simulator (macOS) on pushes to main, nightly and on demand (Actions > Mobile E2E > Run workflow, where you can also pick the macOS image), to save macOS minutes. If the iOS job never gets a macOS runner, the `ios-ran` check fails so the gap is visible. JUnit results and screenshots uploaded. The Android emulator's booted state is cached, so later runs skip the cold boot.
 
 ## Status
 

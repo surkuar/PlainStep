@@ -7,6 +7,7 @@
 #       env:
 #         ID: "City\\* input field"
 #         TEXT: Truro
+#         HIDE_BY_TAPPING: "Enter a payment method"   # optional, iOS only
 appId: com.saucelabs.mydemoapp.rn
 ---
 - runFlow:
@@ -32,5 +33,21 @@ appId: com.saucelabs.mydemoapp.rn
           timeout: 10000
       - tapOn:
           id: ${ID}
+      # Let the field settle first: typing during the focus animation can
+      # move the cursor and scramble the text.
+      - waitForAnimationToEnd:
+          timeout: 2000
       - inputText: ${TEXT}
-      - hideKeyboard
+      # On a form where "return" jumps to the next field (the payment form),
+      # hideKeyboard ends up on a number pad that has no dismiss key. There the
+      # caller passes HIDE_BY_TAPPING: static text to tap instead.
+      - runFlow:
+          when:
+            true: ${typeof HIDE_BY_TAPPING === 'undefined'}
+          commands:
+            - hideKeyboard
+      - runFlow:
+          when:
+            true: ${typeof HIDE_BY_TAPPING !== 'undefined'}
+          commands:
+            - tapOn: ${HIDE_BY_TAPPING}

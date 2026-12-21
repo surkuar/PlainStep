@@ -1,5 +1,8 @@
 # PlainStep
 
+[![npm](https://img.shields.io/npm/v/plainstep?logo=npm&color=cb3837)](https://www.npmjs.com/package/plainstep)
+[![CI](https://github.com/surkuar/PlainStep/actions/workflows/ci.yml/badge.svg)](https://github.com/surkuar/PlainStep/actions/workflows/ci.yml)
+
 Plain-language end-to-end tests: write each step the way you would explain it, and
 PlainStep runs it.
 
@@ -154,7 +157,7 @@ cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 
 - `ci.yml`: on every PR (required to merge): `npm audit`, type check, flow check, workflow linters, and a build of the npm package that is installed in a fresh project and run.
 - `codeql.yml`, `dependency-review.yml`, `scorecard.yml`: security scanning.
-- `release.yml`: publishes to npm when a GitHub release is published.
+- `release.yml`: publishes to npm when a `v*` tag is pushed.
 - `web.yml`: type check, flow check (`lint:flows`), then all Playwright tests; HTML report, traces and videos uploaded as artifacts.
 - `mobile.yml`: the same Maestro flows on an Android emulator (Linux) on pushes and PRs, and on an iPhone simulator (macOS) on pushes to main, nightly and on demand (Actions > Mobile E2E > Run workflow, where you can also pick the macOS image), to save macOS minutes. If the iOS job never gets a macOS runner, the `ios-ran` check fails so the gap is visible. JUnit results and screenshots uploaded.
 
@@ -166,8 +169,8 @@ cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 ## Releases
 
 Releases go to npm from GitHub: bump `version` in `package.json`, add the
-changes to [CHANGELOG.md](CHANGELOG.md), merge, then publish a GitHub release
-tagged `v<version>`. The `release.yml` workflow tests the packed package and
+changes to [CHANGELOG.md](CHANGELOG.md), merge, then push a matching tag
+(`git tag v0.2.0 && git push origin v0.2.0`). The `release.yml` workflow tests the packed package and
 publishes it with provenance (npm trusted publishing, no token in the repo).
 `npm run test:package` runs the same package check locally.
 

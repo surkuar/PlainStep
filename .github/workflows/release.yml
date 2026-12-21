@@ -1,7 +1,7 @@
 name: Release to npm
 
-# Publishes the package when a GitHub release is published (tag vX.Y.Z, which
-# must match "version" in package.json). Uses npm trusted publishing: npm
+# Push a tag such as v0.1.0 (matching "version" in package.json) to publish
+# the package, the same way as the Echoyard repo. Uses npm trusted publishing: npm
 # trusts this workflow through OIDC, so no npm token is stored in the repo,
 # and every version gets a provenance statement linking it to this run.
 #
@@ -9,8 +9,8 @@ name: Release to npm
 # GitHub Actions, repository surkuar/PlainStep, workflow release.yml,
 # environment npm.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -37,9 +37,13 @@ jobs:
           node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
+      - name: npm 11.5.1 or later (needed for trusted publishing)
+        run: |
+          node -e "const [a,b]=process.argv[1].split('.').map(Number); process.exit(a>11||(a===11&&b>=5)?0:1)" "$(npm --version)" \
+            || { echo "::error::npm $(npm --version) is too old for trusted publishing; use Node 24 or newer."; exit 1; }
       - name: Check the tag matches package.json
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           if [ "$TAG" != "v$VERSION" ]; then
@@ -53,5 +57,5 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run test:package
-      - name: Publish
-        run: npm publish --provenance --access public
+      - name: Publish (prepack builds it; trusted publishing adds provenance)
+        run: npm publish

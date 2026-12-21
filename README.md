@@ -101,6 +101,30 @@ In VS Code, install the recommended YAML extension: flows then get autocomplete 
 red squiggles as you type. `npm run lint:flows` checks all flows at once, including
 that `runFlow` files exist and that each `app.yaml` is valid.
 
+## Tags
+
+Give a flow tags to run a group of tests:
+
+```yaml
+name: Shopper logs in
+tags: [smoke, login]
+steps: ...
+```
+
+Each tag becomes a Playwright tag with an `@` in front (`@smoke`, `@login`), so
+you pick tests with `--grep`:
+
+```bash
+npm run test:web:smoke                  # @smoke flows and TypeScript tests, plus the runner's own tests
+npx playwright test --grep @login       # one tag
+npx playwright test --grep-invert @slow # everything except one tag
+```
+
+TypeScript tests use the same tags in their title or options, e.g.
+`test('login works', { tag: '@smoke' }, ...)`. Real-app flows are also tagged with
+their app's folder name (`@gitea`, `@todomvc`). Mobile flows use Maestro tags:
+`maestro test --include-tags smoke mobile/.maestro`.
+
 ## Real open-source apps
 
 The same runner is exercised against real projects from GitHub:
@@ -173,6 +197,14 @@ changes to [CHANGELOG.md](CHANGELOG.md), merge, then push a matching tag
 (`git tag v0.2.0 && git push origin v0.2.0`). The `release.yml` workflow tests the packed package and
 publishes it with provenance (npm trusted publishing, no token in the repo).
 `npm run test:package` runs the same package check locally.
+
+## Contributing and hand-off
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): where to add a flow, how to name it, what to
+  do when a selector breaks, and what a pull request needs to merge.
+- [docs/HANDOFF.md](docs/HANDOFF.md): the guide for the team that owns the suite:
+  who writes what, day-to-day work, adding a step type, CI, and pointing it at
+  your own app.
 
 ## Security
 

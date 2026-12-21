@@ -58,11 +58,11 @@ export async function start() {
   ], { quiet: true });
   await waitForGitea();
   // The command line holds the password, so its output is never printed.
-  const created = run('docker', [
+  const created = spawnSync('docker', [
     'exec', '-u', 'git', CONTAINER, 'gitea', 'admin', 'user', 'create', '--admin',
     '--username', 'e2e', '--password', PASSWORD, '--email', 'e2e@example.com', '--must-change-password=false',
-  ], { check: false, quiet: true });
-  if (created.status !== 0) {
+  ], { stdio: 'ignore', shell });
+  if (created.error || created.status !== 0) {
     throw new Error(`Could not create the e2e user in Gitea (exit ${created.status}). See: docker logs ${CONTAINER}`);
   }
   console.log('Gitea is ready (user e2e).');

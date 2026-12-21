@@ -117,8 +117,10 @@ sub-flows go in its `common/` folder. Flows are tagged with the folder name.
 
 ```bash
 npm run test:real-apps -- --grep @todomvc
-# Gitea: start it first (see .github/workflows/real-apps.yml), then
-E2E_GITEA_PASSWORD=... npm run test:real-apps -- --grep @gitea
+# Gitea and TodoMVC in one command: starts the pinned Gitea image in Docker,
+# creates the e2e user, runs the flows and removes the container (Docker must be running)
+npm run test:real-apps:local
+npm run test:real-apps:local -- --grep @gitea   # extra arguments go to Playwright
 ```
 
 CI: `real-apps.yml` runs all three on pushes to main, PRs and on demand.

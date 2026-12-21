@@ -46,6 +46,7 @@
     "test:web": "playwright test --project=web --project=codeless",
     "test:web:smoke": "playwright test --project=web --project=codeless --grep @smoke",
     "test:real-apps": "playwright test --project=real-apps",
+    "test:real-apps:local": "node scripts/real-apps.mjs",
     "test:web:codeless": "playwright test --project=codeless",
     "test:web:code": "playwright test --project=web",
     "lint:flows": "playwright test --project=lint-flows --reporter=list",

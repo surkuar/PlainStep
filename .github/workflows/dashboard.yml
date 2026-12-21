@@ -3,8 +3,12 @@ name: Results dashboard
 # Builds one modern results page for web, Android and iOS each time the web or
 # mobile workflow finishes. It reads the JUnit files those workflows upload, so
 # it runs from main's copy of this file (GitHub's rule for workflow_run).
+#
+# Safe use of workflow_run: the job runs only for runs from this repository
+# (never a fork's pull request), checks out main, has a read-only token, and
+# treats the downloaded JUnit files as data (every value is HTML-escaped).
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["Web E2E (Playwright)", "Mobile E2E (Maestro)"]
     types: [completed]
 
@@ -18,11 +22,14 @@ concurrency:
 
 jobs:
   dashboard:
+    if: github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Download the latest results for this commit
@@ -52,7 +59,7 @@ jobs:
             --commit "$SHA" --branch "$BRANCH" --run-url "$RUN_URL" --summary "$GITHUB_STEP_SUMMARY" \
             Web=results/web/junit-web.xml Android=results/android/junit.xml iOS=results/ios/junit.xml
       - name: Upload the dashboard
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-dashboard
           path: dashboard/

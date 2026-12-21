@@ -9,3 +9,4 @@ mobile/report/
 *.log
 mobile/real-apps/apps/
 dashboard/
+/actionlint

@@ -1,0 +1,46 @@
+name: CI
+
+# Fast checks that run on every pull request and every push to main, with no
+# path filters, so they can be required before merging. No browser or device.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ACTIONLINT_VERSION: 1.7.12
+  ZIZMOR_VERSION: 1.33.1
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Check dependencies for known vulnerabilities
+        run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - name: Check codeless flows against the schema
+        run: npm run lint:flows
+      - name: Lint workflow files (actionlint)
+        run: |
+          bash <(curl -fsSL "https://raw.githubusercontent.com/rhysd/actionlint/v${ACTIONLINT_VERSION}/scripts/download-actionlint.bash") "$ACTIONLINT_VERSION"
+          ./actionlint -color
+      - name: Check workflows for security problems (zizmor)
+        run: pipx run "zizmor==${ZIZMOR_VERSION}" --min-severity medium --format github .github/workflows

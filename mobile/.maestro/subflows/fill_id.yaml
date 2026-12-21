@@ -1,13 +1,14 @@
 # Reusable sub-flow: type into an input found by the app's test id.
 # Scrolls to the field first (forms can be longer than the screen), then hides
-# the keyboard so it doesn't cover the next field or button.
+# the keyboard so it doesn't cover the next field or button. On iOS the
+# keyboard is hidden by tapping the field's label, so ID must be the label
+# followed by " input field" (the demo app's naming).
 # Selectors are regular expressions, so escape a literal "*" as "\\*":
 #   - runFlow:
 #       file: ../subflows/fill_id.yaml
 #       env:
 #         ID: "City\\* input field"
 #         TEXT: Truro
-#         HIDE_BY_TAPPING: "City\\*"   # optional, iOS only: the field's label
 appId: com.saucelabs.mydemoapp.rn
 ---
 - runFlow:
@@ -38,16 +39,9 @@ appId: com.saucelabs.mydemoapp.rn
       - waitForAnimationToEnd:
           timeout: 2000
       - inputText: ${TEXT}
-      # On a form where "return" jumps to the next field (the payment form),
-      # hideKeyboard ends up on a number pad that has no dismiss key. There the
-      # caller passes HIDE_BY_TAPPING: static text to tap instead.
-      - runFlow:
-          when:
-            true: ${typeof HIDE_BY_TAPPING === 'undefined'}
-          commands:
-            - hideKeyboard
-      - runFlow:
-          when:
-            true: ${typeof HIDE_BY_TAPPING !== 'undefined'}
-          commands:
-            - tapOn: ${HIDE_BY_TAPPING}
+      # hideKeyboard is unreliable here: it presses "return", the app moves to
+      # the next field (on the payment form that is a number pad with no
+      # dismiss key) and the keyboard stays up. Tapping the field's own label
+      # ("City*" for "City* input field") closes it, and the label stays on
+      # screen while the form scrolls.
+      - tapOn: ${ID.replace(' input field', '')}

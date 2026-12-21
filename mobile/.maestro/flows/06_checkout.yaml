@@ -65,9 +65,6 @@ tags:
 
 # Payment: a test Visa number that passes the app's card check. The app
 # formats it as "4111 1111 1111 1111" and the date as "12/30" while typing.
-# On iOS, "return" on this form jumps to the next field and the card fields
-# use a number pad, so the keyboard is hidden by tapping the field's own
-# label, which stays on screen while the form scrolls.
 - extendedWaitUntil:
     visible: "Enter a payment method"
     timeout: 10000
@@ -76,25 +73,21 @@ tags:
     env:
       ID: "Full Name\\* input field"
       TEXT: Rebecca Winter
-      HIDE_BY_TAPPING: "Full Name\\*"
 - runFlow:
     file: ../subflows/fill_id.yaml
     env:
       ID: "Card Number\\* input field"
       TEXT: "4111111111111111"
-      HIDE_BY_TAPPING: "Card Number\\*"
 - runFlow:
     file: ../subflows/fill_id.yaml
     env:
       ID: "Expiration Date\\* input field"
       TEXT: "1230"
-      HIDE_BY_TAPPING: "Expiration Date\\*"
 - runFlow:
     file: ../subflows/fill_id.yaml
     env:
       ID: "Security Code\\* input field"
       TEXT: "123"
-      HIDE_BY_TAPPING: "Security Code\\*"
 - runFlow:
     file: ../subflows/tap_id.yaml
     env:

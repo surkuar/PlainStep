@@ -1,8 +1,8 @@
 {
-  "name": "codeless-e2e",
+  "name": "plainstep",
   "version": "0.1.0",
   "private": true,
-  "description": "Codeless + TypeScript E2E automation: Playwright (web) and Maestro (Android/iOS)",
+  "description": "PlainStep: plain-language end-to-end tests for web (Playwright) and mobile (Maestro), with a TypeScript escape hatch",
   "scripts": {
     "test:web": "playwright test --project=web --project=codeless",
     "test:web:smoke": "playwright test --project=web --project=codeless --grep @smoke",
@@ -26,5 +26,10 @@
   },
   "engines": {
     "node": ">=26"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/surkuar/PlainStep.git"
   }
 }

@@ -233,7 +233,7 @@ const html = `<!DOCTYPE html>
 </head>
 <body>
 <main>
-  <p class="eyebrow">Codeless E2E</p>
+  <p class="eyebrow">PlainStep</p>
   <h1>${esc(title)}</h1>
   <div class="meta">${meta}</div>
 

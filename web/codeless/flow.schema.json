@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/surkuar/codeless-e2e/web/codeless/flow.schema.json",
+  "$id": "https://github.com/surkuar/PlainStep/web/codeless/flow.schema.json",
   "title": "Codeless web flow",
   "description": "A web test written as plain steps. Used by the editor (autocomplete, red squiggles) and checked again when a flow is loaded.",
   "type": "object",

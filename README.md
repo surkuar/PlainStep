@@ -1,4 +1,7 @@
-# Codeless E2E automation
+# PlainStep
+
+Plain-language end-to-end tests: write each step the way you would explain it, and
+PlainStep runs it.
 
 End-to-end tests for web and mobile in one repo and one CI pipeline, with two ways to write them:
 
@@ -127,3 +130,11 @@ cancels that PR's older run. Maestro is pinned (`MAESTRO_VERSION`) and cached.
 
 - Web: 8 tests (4 TypeScript, 4 codeless YAML), type-checked and passing in CI on every push.
 - Mobile: 5 Maestro flows run on an Android emulator on every push and on an iPhone simulator on main. Check the Actions tab for the latest result.
+
+## Security
+
+Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

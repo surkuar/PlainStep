@@ -78,8 +78,10 @@ steps:
   - see: Thank you for your order!
 ```
 
-Steps: `open`, `tap`, `fill`, `select`, `see`, `notSee`, `seeText`, `seeUrl`,
-`count`, `press`, `check`, `uncheck`, `hover`, `runFlow`, `waitFor`, `wait`. Targets are
+Steps: `open`, `tap`, `doubleTap`, `fill`, `select`, `check`, `uncheck`, `hover`,
+`press`, `upload`, `download`, `see`, `notSee`, `seeText`, `seeValue`, `seeTitle`,
+`seeChecked`, `notSeeChecked`, `seeUrl`, `count`, `screenshot`, `if`, `runFlow`,
+`waitFor`, `wait`. Targets are
 visible text, or `{ id: ... }` for a test id attribute (`data-test` by default; the first one if several share it).
 `{ label: ... }`, `{ placeholder: ... }`, `{ text: ... }` and
 `{ role: ..., name: ... }` match the whole text; add `exact: false` to match part of it.
@@ -92,6 +94,23 @@ there is none. `see` passes if any match is visible; `notSee` needs all of them 
 Every step already waits for its target (up to 5 s for `see`), so a fixed `wait`
 is rarely needed and makes tests slow and flaky. For a page that takes longer,
 use `waitFor: <target>`, which waits until the target shows.
+A few of the newer steps, in one example:
+
+```yaml
+steps:
+  - if:                              # only when the cookie banner shows up
+      visible: We use cookies
+      then:
+        - tap: Accept
+  - seeValue: { field: Email, value: ada@example.com }
+  - seeTitle: Settings               # the page title contains this
+  - seeChecked: { label: Remember me }
+  - doubleTap: Buy milk              # e.g. to edit a list item
+  - upload: { field: Open SVG, file: files/logo.svg }   # relative to the flow file
+  - download: { tap: Download, name: result.svg }
+  - screenshot: settings-page        # attached to the HTML report
+```
+
 Developers add new step types in `web/codeless/steps.ts` and in `web/codeless/flow.schema.json`.
 
 Every flow is checked against `web/codeless/flow.schema.json` before it runs, so a

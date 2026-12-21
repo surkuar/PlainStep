@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import YAML from 'yaml';
-import { assertValidApp, assertValidFlow } from './validate';
+import { assertValidApp, assertValidFlow, STEP_NAMES } from './validate';
 
 /** Optional modifiers any object target can carry. */
 interface Scope {
@@ -41,6 +41,15 @@ export type Step =
   | { uncheck: Target }
   | { hover: Target }
   | { runFlow: string | { file: string; env?: Record<string, string> } }
+  | { seeValue: { field: Target; value: string } }
+  | { seeTitle: string }
+  | { seeChecked: Target }
+  | { notSeeChecked: Target }
+  | { doubleTap: Target }
+  | { screenshot: string } // saved and attached to the report
+  | { if: { visible: Target; then: Step[]; timeout?: number } } // optional steps
+  | { upload: { field: Target; file: string | string[] } } // paths relative to the flow
+  | { download: { tap: Target; name?: string } }
   | { waitFor: Target } // wait until it shows; use instead of wait
   | { wait: number }; // fixed pause, a common cause of flaky tests
 
@@ -103,14 +112,18 @@ export function loadFlow(file: string): Flow {
   return flow as Flow;
 }
 
-/** runFlow paths are relative to the calling file's folder. */
+/** runFlow paths are relative to the calling file's folder (also inside `if` steps). */
 function assertSubFlowsExist(flow: Flow, file: string): void {
-  const problems = flow.steps.flatMap((step, i) => {
-    if (!('runFlow' in step)) return [];
-    const ref = typeof step.runFlow === 'string' ? step.runFlow : step.runFlow.file;
-    const target = path.join(path.dirname(file), ref);
-    return fs.existsSync(target) && fs.statSync(target).isFile() ? [] : [`step ${i + 1} (runFlow): no file "${ref}"`];
-  });
+  const check = (steps: Step[], prefix: string): string[] =>
+    steps.flatMap((step, i) => {
+      const label = `${prefix}${i + 1}`;
+      if ('if' in step) return check(step.if.then, `${label}.`);
+      if (!('runFlow' in step)) return [];
+      const ref = typeof step.runFlow === 'string' ? step.runFlow : step.runFlow.file;
+      const target = path.join(path.dirname(file), ref);
+      return fs.existsSync(target) && fs.statSync(target).isFile() ? [] : [`step ${label} (runFlow): no file "${ref}"`];
+    });
+  const problems = check(flow.steps, '');
   if (problems.length) {
     throw new Error(`${path.basename(file)} is not a valid flow:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
   }
@@ -145,6 +158,8 @@ type Purpose = 'input' | 'select' | 'any';
 const LATE_CONTROL_MS = 1_000;
 /** How long see and seeText wait for an `in:` row, matching expect's timeout. */
 const SEE_ROW_MS = 5_000;
+/** How long an `if` step waits for its target before skipping its steps. */
+const IF_VISIBLE_MS = 2_000;
 
 interface Find {
   /** Keep every match (for count and notSee) instead of narrowing to the first. */
@@ -249,6 +264,7 @@ function escapeRegExp(s: string): string {
 
 /** Step title for the report. Built from the raw step, so ${SECRET} stays masked. */
 function describe(step: Step): string {
+  if ('if' in step) return `if visible: ${JSON.stringify(step.if.visible)}`;
   const [action, arg] = Object.entries(step)[0];
   return `${action}: ${typeof arg === 'string' || typeof arg === 'number' ? arg : JSON.stringify(arg)}`;
 }
@@ -266,7 +282,8 @@ export async function runSteps(page: Page, steps: Step[], env: FlowEnv, dir = pr
   for (const raw of steps) {
     await test.step(describe(raw), async () => {
       if ('runFlow' in raw) return runSubFlow(page, raw.runFlow, env, dir);
-      return runStep(page, interpolate(raw, env));
+      if ('if' in raw) return runIf(page, raw.if, env, dir);
+      return runStep(page, interpolate(raw, env), dir);
     });
   }
 }
@@ -292,7 +309,17 @@ async function runSubFlow(
   );
 }
 
-async function runStep(page: Page, step: Step) {
+/** Run the `then` steps only if the target shows up within the timeout; otherwise skip them. */
+async function runIf(page: Page, cond: { visible: Target; then: Step[]; timeout?: number }, env: FlowEnv, dir: string) {
+  const target = await locate(page, interpolate(cond.visible, env), 'any', { visible: true });
+  const shown = await target.waitFor({ state: 'visible', timeout: cond.timeout ?? IF_VISIBLE_MS }).then(
+    () => true,
+    () => false,
+  );
+  if (shown) await runSteps(page, cond.then, env, dir);
+}
+
+async function runStep(page: Page, step: Step, dir: string) {
   if ('open' in step) return void (await page.goto(step.open));
   if ('tap' in step) {
     const { tap } = step;
@@ -336,8 +363,41 @@ async function runStep(page: Page, step: Step) {
   if ('waitFor' in step) {
     return (await locate(page, step.waitFor, 'any', { visible: true, rowTimeout: 0 })).waitFor({ state: 'visible' });
   }
+  if ('seeValue' in step) {
+    const field = await locate(page, step.seeValue.field, 'input', { rowTimeout: SEE_ROW_MS });
+    return expect(field).toHaveValue(String(step.seeValue.value));
+  }
+  if ('seeTitle' in step) return expect(page).toHaveTitle(new RegExp(escapeRegExp(String(step.seeTitle))));
+  if ('seeChecked' in step) return expect(await locate(page, step.seeChecked, 'any', { rowTimeout: SEE_ROW_MS })).toBeChecked();
+  if ('notSeeChecked' in step) {
+    return expect(await locate(page, step.notSeeChecked, 'any', { rowTimeout: SEE_ROW_MS })).not.toBeChecked();
+  }
+  if ('doubleTap' in step) {
+    const { doubleTap } = step;
+    const target =
+      typeof doubleTap === 'string' ? await locateTapText(page, doubleTap) : await locate(page, doubleTap, 'any', { rowTimeout: 0 });
+    return target.dblclick();
+  }
+  if ('screenshot' in step) {
+    const file = test.info().outputPath(`${step.screenshot}.png`);
+    await page.screenshot({ path: file, fullPage: true });
+    return test.info().attach(step.screenshot, { path: file, contentType: 'image/png' });
+  }
+  if ('upload' in step) {
+    const files = [step.upload.file].flat().map((f) => path.resolve(dir, f));
+    const missing = files.filter((f) => !fs.existsSync(f));
+    if (missing.length) throw new Error(`upload: no file ${missing.map((f) => `"${f}"`).join(', ')}`);
+    return (await locate(page, step.upload.field, 'input', { rowTimeout: 0 })).setInputFiles(files);
+  }
+  if ('download' in step) {
+    const { tap, name } = step.download;
+    const target = typeof tap === 'string' ? await locateTapText(page, tap) : await locate(page, tap, 'any', { rowTimeout: 0 });
+    const [download] = await Promise.all([page.waitForEvent('download'), target.click()]);
+    const file = test.info().outputPath('downloads', download.suggestedFilename());
+    await download.saveAs(file);
+    if (name !== undefined) expect(download.suggestedFilename(), 'downloaded file name').toBe(String(name));
+    return test.info().attach(download.suggestedFilename(), { path: file });
+  }
   if ('wait' in step) return page.waitForTimeout(step.wait);
-  throw new Error(
-    `Unknown step "${Object.keys(step)[0]}". Supported: open, tap, fill, select, see, notSee, seeText, seeUrl, count, press, check, uncheck, hover, runFlow, waitFor, wait`,
-  );
+  throw new Error(`Unknown step "${Object.keys(step)[0]}". Supported: ${STEP_NAMES.join(', ')}`);
 }

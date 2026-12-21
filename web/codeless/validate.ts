@@ -12,6 +12,8 @@ export const SCHEMA_FILE = path.join(__dirname, 'flow.schema.json');
 
 const schema = JSON.parse(fs.readFileSync(SCHEMA_FILE, 'utf8'));
 const ACTIONS: string[] = Object.keys(schema.definitions.step.properties);
+/** Every step name, in the schema's order. */
+export const STEP_NAMES: readonly string[] = ACTIONS;
 const TARGET_KINDS = 'text, or one of { id }, { label }, { placeholder }, { text }, { role }';
 
 // verbose: each error carries the schema node it came from (parentSchema), which

@@ -137,6 +137,60 @@
         "check": { "$ref": "#/definitions/target", "description": "Tick a checkbox." },
         "uncheck": { "$ref": "#/definitions/target", "description": "Untick a checkbox." },
         "hover": { "$ref": "#/definitions/target", "description": "Move the mouse over an element." },
+        "seeValue": {
+          "type": "object",
+          "description": "Check the value typed into a field (an input, textarea or select).",
+          "required": ["field", "value"],
+          "additionalProperties": false,
+          "properties": { "field": { "$ref": "#/definitions/target" }, "value": { "$ref": "#/definitions/text" } }
+        },
+        "seeTitle": { "$ref": "#/definitions/text", "description": "Check that the page title contains this text." },
+        "seeChecked": { "$ref": "#/definitions/target", "description": "Check that a checkbox or radio button is ticked." },
+        "notSeeChecked": { "$ref": "#/definitions/target", "description": "Check that a checkbox or radio button is not ticked." },
+        "doubleTap": { "$ref": "#/definitions/target", "description": "Double-click a button, link or text (e.g. to edit a list item)." },
+        "screenshot": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[\\w.-]+$",
+          "patternHint": "must be a file name: letters, digits, dots, dashes and underscores",
+          "description": "Save a screenshot of the page with this name and attach it to the report."
+        },
+        "if": {
+          "type": "object",
+          "description": "Run some steps only if something shows up, e.g. dismiss a cookie banner when there is one.",
+          "required": ["visible", "then"],
+          "additionalProperties": false,
+          "properties": {
+            "visible": { "$ref": "#/definitions/target" },
+            "then": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/step" } },
+            "timeout": { "type": "integer", "minimum": 0, "maximum": 60000, "description": "How long to wait for it, in milliseconds (default 2000)." }
+          }
+        },
+        "upload": {
+          "type": "object",
+          "description": "Choose a file (or several) in a file input. Paths are relative to the flow's folder.",
+          "required": ["field", "file"],
+          "additionalProperties": false,
+          "properties": {
+            "field": { "$ref": "#/definitions/target" },
+            "file": {
+              "oneOf": [
+                { "type": "string", "minLength": 1 },
+                { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+              ]
+            }
+          }
+        },
+        "download": {
+          "type": "object",
+          "description": "Click something that downloads a file and check the download (optionally its file name).",
+          "required": ["tap"],
+          "additionalProperties": false,
+          "properties": {
+            "tap": { "$ref": "#/definitions/target" },
+            "name": { "$ref": "#/definitions/text", "description": "Expected file name, e.g. report.csv." }
+          }
+        },
         "runFlow": {
           "description": "Run a shared sub-flow, e.g. common/login.yaml, optionally with env values.",
           "type": ["string", "object"],

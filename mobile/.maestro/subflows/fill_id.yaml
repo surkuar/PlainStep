@@ -7,7 +7,7 @@
 #       env:
 #         ID: "City\\* input field"
 #         TEXT: Truro
-#         HIDE_BY_TAPPING: "Enter a payment method"   # optional, iOS only
+#         HIDE_BY_TAPPING: "City\\*"   # optional, iOS only: the field's label
 appId: com.saucelabs.mydemoapp.rn
 ---
 - runFlow:

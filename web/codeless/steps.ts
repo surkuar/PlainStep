@@ -156,6 +156,8 @@ type Purpose = 'input' | 'select' | 'any';
 
 /** How long a plain-text tap waits for a button or link of that name before using the text. */
 const LATE_CONTROL_MS = 1_000;
+/** How long a tap by text waits for one of several matches to be uncovered before trying the first. */
+const UNCOVERED_MS = 2_000;
 /** How long see and seeText wait for an `in:` row, matching expect's timeout. */
 const SEE_ROW_MS = 5_000;
 /** How long an `if` step waits for its target before skipping its steps. */
@@ -246,7 +248,51 @@ async function locateTapText(page: Page, name: string): Promise<Locator> {
       () => true,
       () => false,
     );
-  return (hasControl ? control : text).first();
+  return firstUncovered(page, hasControl ? control : text);
+}
+
+/**
+ * The first match a click would reach. With a dialog open, that skips a button
+ * of the same name on the page behind it, whatever the dialog is built from.
+ * If all of them stay covered, the first one: its click then reports what is in the way.
+ */
+async function firstUncovered(page: Page, matches: Locator): Promise<Locator> {
+  const giveUp = Date.now() + UNCOVERED_MS;
+  while ((await matches.count()) > 1) {
+    const index = await matches.evaluateAll(indexOfUncovered);
+    if (index >= 0) return matches.nth(index);
+    if (Date.now() >= giveUp) break;
+    await page.waitForTimeout(100);
+  }
+  return matches.first();
+}
+
+/** Runs in the browser, so it can't use anything outside this function. */
+function indexOfUncovered(elements: Element[]): number {
+  /** Is the element, or something inside it, on top at the point a click would use? */
+  const onTop = (el: Element): boolean => {
+    const box = [...el.getClientRects()].find((r) => r.width > 0 && r.height > 0);
+    if (!box) return false;
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    let hit = document.elementFromPoint(x, y);
+    // Look inside web components, then walk back up through them.
+    for (let inner = hit?.shadowRoot?.elementFromPoint(x, y); inner && inner !== hit; ) {
+      hit = inner;
+      inner = hit.shadowRoot?.elementFromPoint(x, y);
+    }
+    for (let node: Node | null = hit; node; ) {
+      if (node === el) return true;
+      node = (node as Element).assignedSlot ?? node.parentNode ?? (node as ShadowRoot).host ?? null;
+    }
+    return false;
+  };
+  return elements.findIndex((el) => {
+    if (onTop(el)) return true;
+    // It may only be off screen or under a sticky header; a click would scroll to it too.
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    return onTop(el);
+  });
 }
 
 /** The dropdown for a select step: by its label/name, or the one that offers the option. */

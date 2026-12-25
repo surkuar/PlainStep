@@ -94,6 +94,65 @@ test.describe('tap by text', () => {
   });
 });
 
+test.describe('tap by text with several matches', () => {
+  const clicks = (page: Page) => page.locator('body').getAttribute('data-clicks');
+  const button = (id: string, text = 'Delete') =>
+    `<button onclick="document.body.dataset.clicks = (document.body.dataset.clicks ?? '') + '${id} '">${text}</button>`;
+  const overlay = (content: string) =>
+    `<div style="position:fixed;inset:0;background:#0008"><div style="margin:200px;background:#fff">${content}</div></div>`;
+
+  test('clicks the button in a dialog without role="dialog", not the one behind it', async ({ page }) => {
+    await page.setContent(`${button('page')}${overlay(`<p>Are you sure?</p>${button('dialog')}`)}`);
+    await run(page, { tap: 'Delete' }, { doubleTap: 'Delete' });
+    expect(await clicks(page)).toBe('dialog dialog dialog ');
+  });
+
+  test('clicks the button in a native modal dialog', async ({ page }) => {
+    await page.setContent(`${button('page')}<dialog>${button('dialog')}</dialog>`);
+    await page.evaluate(() => document.querySelector('dialog')!.showModal());
+    await run(page, { tap: 'Delete' });
+    expect(await clicks(page)).toBe('dialog ');
+  });
+
+  test('waits for a dialog button that shows up after its backdrop', async ({ page }) => {
+    await page.setContent(`${button('page')}${button('page')}${overlay('<p>Loading</p>')}`);
+    await page.evaluate((html) => {
+      setTimeout(() => document.querySelector('p')!.insertAdjacentHTML('afterend', html), 500);
+    }, button('dialog'));
+    await run(page, { tap: 'Delete' });
+    expect(await clicks(page)).toBe('dialog ');
+  });
+
+  test('still clicks the first one when it is off screen or under a sticky header', async ({ page }) => {
+    const header = '<div style="position:sticky;top:0;height:80px;background:#ccc">Header</div>';
+    await page.setContent(
+      `${header}<div style="height:1500px"></div>${button('first')}<div style="height:300px"></div>${button('second')}<div style="height:1500px"></div>`,
+    );
+    await run(page, { tap: 'Delete' });
+    // Scroll so that the first button sits under the header and the second one is in plain view.
+    await page.evaluate(() => {
+      window.scrollTo(0, document.querySelector('button')!.getBoundingClientRect().top + window.scrollY - 20);
+    });
+    await run(page, { tap: 'Delete' });
+    expect(await clicks(page)).toBe('first first ');
+  });
+
+  test('finds the uncovered button inside a web component', async ({ page }) => {
+    await page.setContent(`${button('page')}${overlay('<div id="host"></div>')}`);
+    await page.evaluate((html) => {
+      document.querySelector('#host')!.attachShadow({ mode: 'open' }).innerHTML = html;
+    }, button('dialog', '<span>Delete</span>'));
+    await run(page, { tap: 'Delete' });
+    expect(await clicks(page)).toBe('dialog ');
+  });
+
+  test('says what is in the way when every match is covered', async ({ page }) => {
+    await page.setContent(`${button('one')}${button('two')}${overlay('<p>Saving</p>')}`);
+    page.setDefaultTimeout(3_000);
+    await expect(run(page, { tap: 'Delete' })).rejects.toThrow(/intercepts pointer events/);
+  });
+});
+
 test.describe('more step types', () => {
   test('seeValue, seeTitle and checkbox state', async ({ page }) => {
     await page.setContent(

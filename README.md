@@ -193,7 +193,16 @@ Highest priority first:
    `E2E_` prefix is read, so OS variables such as `USERNAME` on Windows never leak in.
 3. The `env` block of a reusable sub-flow in `flows/common/` (its defaults).
 
-Step titles in the report show `${VAR}`, not the value, so secrets stay out of logs.
+Step titles show `${VAR}`, not the value. Values from `E2E_` variables are also kept out of
+the rest of the HTML report, the JUnit file and the console: actions that use one get no
+extra Playwright step, error messages show `***`, and after a failure the fields they were
+typed into are cleared before the page is saved. Values written in the flow itself are not hidden.
+
+Two places can still hold a secret, so don't share them from a run that uses a real one:
+
+- **Traces** record everything that is typed. Set `trace: 'off'` in `playwright.config.ts`
+  for runs with real secrets, or keep the traces private.
+- **The page itself**, if the app shows the value as text or a `see` step checks it.
 
 ## Mobile
 

@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import YAML from 'yaml';
 import { assertValidApp, assertValidFlow, STEP_NAMES } from './validate';
 
@@ -75,6 +75,8 @@ export interface FlowEnv {
   fixed: Record<string, string>;
   defaults: Record<string, string>;
   builtIns?: Record<string, string>;
+  /** Values read from E2E_ variables so far. They are kept out of the report. */
+  secrets?: Set<string>;
 }
 
 export const ENV_PREFIX = 'E2E_';
@@ -130,7 +132,9 @@ function assertSubFlowsExist(flow: Flow, file: string): void {
 }
 
 function lookup(key: string, env: FlowEnv): string {
-  const v = env.fixed[key] ?? process.env[ENV_PREFIX + key] ?? env.defaults[key] ?? env.builtIns?.[key];
+  const fromEnvironment = env.fixed[key] === undefined ? process.env[ENV_PREFIX + key] : undefined;
+  if (fromEnvironment) env.secrets?.add(fromEnvironment);
+  const v = env.fixed[key] ?? fromEnvironment ?? env.defaults[key] ?? env.builtIns?.[key];
   if (v === undefined) {
     throw new Error(`Variable \${${key}} is not set in the flow's env or as ${ENV_PREFIX}${key} in the environment`);
   }
@@ -320,6 +324,92 @@ function describe(step: Step): string {
   return `${action}: ${typeof arg === 'string' || typeof arg === 'number' ? arg : JSON.stringify(arg)}`;
 }
 
+const HIDDEN = '***';
+
+/** Fields that got a secret, per page, so a failed test's page snapshot can leave it out. */
+const secretFields = new WeakMap<Page, ElementHandle[]>();
+
+function hasSecret(value: unknown, secrets: Set<string>): boolean {
+  if (typeof value === 'string') return [...secrets].some((s) => value.includes(s));
+  return !!value && typeof value === 'object' && Object.values(value).some((v) => hasSecret(v, secrets));
+}
+
+/**
+ * Run Playwright actions without steps of their own in the report: Playwright puts the
+ * typed value in the title (Fill "my-password"). It has no public option for this, so
+ * this uses the call it makes for its own internal actions. If a Playwright version
+ * drops it, fail rather than show the value.
+ */
+async function withoutActionSteps<T>(page: Page, action: () => Promise<T>): Promise<T> {
+  const internals = page as unknown as {
+    _wrapApiCall?: (fn: () => Promise<T>, options: { internal: boolean }) => Promise<T>;
+  };
+  if (typeof internals._wrapApiCall !== 'function') {
+    throw new Error(`This Playwright version can't keep ${ENV_PREFIX} values out of the report. Use a version PlainStep supports`);
+  }
+  return internals._wrapApiCall(action, { internal: true });
+}
+
+/** Matches a text also when a colored diff puts color codes between its characters. */
+function anyColor(text: string): string {
+  return [...text].map(escapeRegExp).join('(?:\\x1b\\[[\\d;]*m)*');
+}
+
+/** Take the secrets out of an error, also as they look inside quotes or a URL. */
+function hideSecrets(err: unknown, secrets: Set<string>): void {
+  if (!(err instanceof Error)) return;
+  const forms = [...secrets].flatMap((s) => [s, JSON.stringify(s).slice(1, -1), encodeURIComponent(s)]);
+  // Longest first. A very short value (E2E_QTY=1) is only replaced as a whole quoted text, to keep the message readable.
+  const patterns = [...new Set(forms)]
+    .sort((a, b) => b.length - a.length)
+    .map((f) => (f.length > 3 ? new RegExp(anyColor(f), 'g') : new RegExp(`(?<=["'])${anyColor(f)}(?=["'])`, 'g')));
+  const hide = (text: string) => patterns.reduce((t, p) => t.replace(p, HIDDEN), text);
+  const { message, stack } = err;
+  err.message = hide(message);
+  if (stack) err.stack = hide(stack);
+  // expect() errors also carry the page's content, which Playwright saves with the report.
+  const { matcherResult } = err as { matcherResult?: Record<string, unknown> };
+  for (const [key, value] of Object.entries(matcherResult ?? {})) {
+    if (typeof value === 'string') matcherResult![key] = hide(value);
+  }
+}
+
+/** Overwrite the secrets typed into the page. Only after a failure, before Playwright saves the page's content. */
+async function clearSecretFields(page: Page): Promise<void> {
+  const fields = secretFields.get(page) ?? [];
+  secretFields.delete(page);
+  const clear = (el: Node, text: string) => {
+    if ('value' in el) el.value = text;
+    else el.textContent = text;
+  };
+  // A field that is gone (the page moved on) can't show anything.
+  await withoutActionSteps(page, () => Promise.all(fields.map((f) => f.evaluate(clear, HIDDEN).catch(() => {}))));
+}
+
+/** Run one step, keeping values that came from E2E_ variables out of the report. */
+async function runStepHidingSecrets(page: Page, raw: Step, env: FlowEnv, dir: string): Promise<void> {
+  const secrets = env.secrets ?? new Set<string>();
+  try {
+    const step = interpolate(raw, env);
+    // Checks report through expect(), which needs its own step; the rest are plain actions.
+    const isCheck = /^(see|notSee|count)/.test(Object.keys(step)[0]);
+    if (isCheck || !hasSecret(step, secrets)) return void (await runStep(page, step, dir));
+    await withoutActionSteps(page, async () => {
+      await runStep(page, step, dir);
+      if (!('fill' in step)) return;
+      const field = await locate(page, step.fill.field, 'input');
+      const handle = await field.elementHandle({ timeout: 1_000 }).catch(() => null);
+      if (handle) secretFields.set(page, [...(secretFields.get(page) ?? []), handle]);
+    });
+  } catch (err) {
+    if (secrets.size) {
+      hideSecrets(err, secrets);
+      await clearSecretFields(page);
+    }
+    throw err;
+  }
+}
+
 /**
  * Time limits for steps in a project that sets no actionTimeout or navigationTimeout
  * of its own. Playwright then lets an action wait until the test times out, and the
@@ -366,12 +456,13 @@ export async function runFlow(page: Page, flow: Flow, dir = process.cwd(), limit
 }
 
 export async function runSteps(page: Page, steps: Step[], env: FlowEnv, dir = process.cwd()) {
+  env.secrets ??= new Set();
   for (const raw of steps) {
     await test.step(describe(raw), async () => {
       if ('runFlow' in raw) return runSubFlow(page, raw.runFlow, env, dir);
       if ('if' in raw) return runIf(page, raw.if, env, dir);
       applyLimits(page);
-      return runStep(page, interpolate(raw, env), dir);
+      return runStepHidingSecrets(page, raw, env, dir);
     });
   }
 }
@@ -392,6 +483,7 @@ async function runSubFlow(
       fixed: { ...env.fixed, ...interpolate(passed ?? {}, env) },
       defaults: { ...sub.env, ...env.defaults },
       builtIns: env.builtIns,
+      secrets: env.secrets,
     },
     path.dirname(fullPath),
   );

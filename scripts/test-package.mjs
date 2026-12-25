@@ -102,6 +102,31 @@ if (process.env.PLAINSTEP_SKIP_BROWSER) {
   check(failed?.title === 'tap: Save' && failed.error.message.includes('intercepts pointer events'), 'a blocked step fails with its name and the reason');
 }
 
+// 5. A secret must not end up in the report, whether the flow passes or fails.
+if (!process.env.PLAINSTEP_SKIP_BROWSER) {
+  const secret = 'pkg-Secret-4711';
+  const form = encodeURIComponent('<label>Password <input type="password"></label>');
+  const flow = (name, last) =>
+    `name: ${name}\nsteps:\n  - open: "data:text/html,${form}"\n  - fill: { field: Password, value: "\${PASSWORD}" }\n  - see: ${last}\n`;
+  fs.writeFileSync(path.join(dir, 'local', '02_passes.yaml'), flow('Secret passes', 'Password'));
+  fs.writeFileSync(path.join(dir, 'local', '03_fails.yaml'), flow('Secret fails', 'Not on the page'));
+  process.env.E2E_PASSWORD = secret;
+  // Prints every step, also the ones Playwright adds itself, which is what the HTML report shows.
+  fs.writeFileSync(
+    path.join(dir, 'steps-reporter.cjs'),
+    "module.exports = class { onStepEnd(t, r, s) { console.log('step:', s.title, s.error?.message ?? ''); } };\n",
+  );
+  const output = run(npx, ['playwright', 'test', '--grep', 'Secret', '--reporter=list,./steps-reporter.cjs'], dir, { expectFail: true });
+  check(output.includes('1 passed') && output.includes('1 failed'), 'one secret flow passes and one fails, as planned');
+  check(output.includes('step: fill: {"field":"Password","value":"${PASSWORD}"}'), 'the step title shows the variable name');
+  const saved = fs
+    .readdirSync(path.join(dir, 'test-results'), { recursive: true, encoding: 'utf8' })
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => fs.readFileSync(path.join(dir, 'test-results', f), 'utf8'));
+  check(saved.length > 0, "the failed flow saved the page's content");
+  check(![output, ...saved].some((text) => text.includes(secret)), 'the secret is not in the output, the steps or the saved page');
+}
+
 fs.rmSync(tarball);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('\nPackage checks passed.');

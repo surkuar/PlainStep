@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { runFlow, runSteps, type Step } from './steps';
+import { ENV_PREFIX, runFlow, runSteps, type Step } from './steps';
 
 const run = (page: Page, ...steps: Step[]) => runSteps(page, steps, { fixed: {}, defaults: {} });
 
@@ -250,5 +250,50 @@ test.describe('more step types', () => {
     await page.setContent('<h1>Hello</h1>');
     await run(page, { screenshot: 'hello' });
     expect(testInfo.attachments.map((a) => a.name)).toContain('hello');
+  });
+});
+
+test.describe('values from E2E_ variables stay out of the report', () => {
+  const secret = 'pa"ss & word';
+  const html = '<label>Password <input type="password"></label><label>Name <input></label>';
+  const fill: Step = { fill: { field: 'Password', value: '${SPEC_SECRET}' } };
+
+  test.beforeEach(() => void (process.env[`${ENV_PREFIX}SPEC_SECRET`] = secret));
+  test.afterEach(() => void delete process.env[`${ENV_PREFIX}SPEC_SECRET`]);
+
+  const failure = (page: Page, ...steps: Step[]) =>
+    run(page, ...steps).then(
+      () => { throw new Error('the flow should have failed'); },
+      (err: Error) => `${err.message}\n${err.stack}\n${JSON.stringify((err as { matcherResult?: unknown }).matcherResult)}`,
+    );
+
+  test('the real value is typed, and stays when the flow passes', async ({ page }) => {
+    await page.setContent(html);
+    await run(page, fill);
+    await expect(page.getByLabel('Password')).toHaveValue(secret);
+  });
+
+  test('a blocked fill does not show the value in its error', async ({ page }) => {
+    await page.setContent(html.replace('type="password"', 'disabled'));
+    page.setDefaultTimeout(500);
+    const error = await failure(page, fill);
+    expect(error).toContain('***');
+    expect(error).not.toContain('word"');
+    expect(error).not.toContain(secret);
+  });
+
+  test('a later failure clears only the fields that got a secret', async ({ page }) => {
+    await page.setContent(html);
+    const error = await failure(page, fill, { fill: { field: 'Name', value: 'Ada' } }, { see: 'Not on the page' });
+    expect(error).not.toContain(secret);
+    await expect(page.getByLabel('Password')).toHaveValue('***');
+    await expect(page.getByLabel('Name')).toHaveValue('Ada');
+  });
+
+  test('a failed seeValue does not show the value', async ({ page }) => {
+    await page.setContent(html);
+    const error = await failure(page, { seeValue: { field: 'Name', value: '${SPEC_SECRET}' } });
+    expect(error).toContain('***');
+    expect(error).not.toContain(secret);
   });
 });

@@ -115,7 +115,8 @@ schema), and so does the "did you mean" hint for typos.
   Or add your app as a folder under `web/codeless/apps/` with its own `app.yaml`
   (`baseUrl`, and `testIdAttribute` if your app uses `data-testid` instead of `data-test`).
 - Secrets: write `${PASSWORD}` in a flow and set `E2E_PASSWORD` as a CI secret. Only
-  `E2E_`-prefixed variables are read, and step titles show `${PASSWORD}`, never the value.
+  `E2E_`-prefixed variables are read, and the HTML report hides their values. Traces don't:
+  see [Where `${VAR}` values come from](../README.md#where-var-values-come-from).
 - In another repository, install the npm package instead: see "Use PlainStep in your
   own project" in the README.
 

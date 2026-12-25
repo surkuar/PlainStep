@@ -304,13 +304,56 @@ function indexOfUncovered(elements: Element[]): number {
   });
 }
 
-/** The dropdown for a select step: by its label/name, or the one that offers the option. */
-async function locateSelect(page: Page, field: Target | undefined, option: string): Promise<Locator> {
-  if (field !== undefined) return locate(page, field, 'select', { rowTimeout: 'action' });
-  return page
-    .locator('select')
-    .filter({ has: page.locator('option', { hasText: option }) })
-    .first();
+/**
+ * Choose the option in the first visible select offering this label. Waits for it with the page's
+ * action timeout, and holds on to that element, so dropdowns that come and go around it
+ * can't redirect the step.
+ */
+async function selectByLabel(page: Page, label: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    applyLimits(page);
+    const match = await page.waitForFunction((wanted) => {
+      const normalize = (s: string) => s.replace(/[\u200b\u00ad]/g, '').trim().replace(/\s+/g, ' ');
+      const expected = normalize(wanted);
+      // Search the document and open shadow roots, as Playwright's CSS locators do.
+      function* dropdowns(root: Document | ShadowRoot): Generator<HTMLSelectElement> {
+        yield* root.querySelectorAll('select');
+        for (const node of root.querySelectorAll('*')) {
+          if (node.shadowRoot) yield* dropdowns(node.shadowRoot);
+        }
+      }
+      // Visible as Playwright means it: it takes up space and isn't visibility: hidden.
+      const visible = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && getComputedStyle(el).visibility === 'visible';
+      };
+      for (const select of dropdowns(document)) {
+        if (visible(select) && Array.from(select.options).some((option) => normalize(option.label) === expected)) {
+          return select.matches(':disabled') ? null : select;
+        }
+      }
+      return null;
+    }, label, { polling: 100 }).catch((err: Error) => {
+      if (err.name !== 'TimeoutError') throw err;
+      throw new Error(
+        `No visible, enabled dropdown offered the option ${JSON.stringify(label)} in time. Without "field", ` +
+          'option must be the full visible label (case-sensitive). To choose by value, add "field".',
+        { cause: err },
+      );
+    });
+
+    const select = match.asElement() as ElementHandle<HTMLSelectElement>;
+    try {
+      applyLimits(page);
+      await select.selectOption({ label });
+      return;
+    } catch (err) {
+      // The page replaced the dropdown: find it again.
+      if (attempt >= 20 || !/not attached/i.test((err as Error).message)) throw err;
+    } finally {
+      await select.dispose();
+    }
+  }
 }
 
 function escapeRegExp(s: string): string {
@@ -511,7 +554,9 @@ async function runStep(page: Page, step: Step, dir: string) {
   }
   if ('select' in step) {
     const { field, option } = step.select;
-    return void (await (await locateSelect(page, field, String(option))).selectOption(String(option)));
+    if (field === undefined) return selectByLabel(page, String(option));
+    const target = await locate(page, field, 'select', { rowTimeout: 'action' });
+    return void (await target.selectOption(String(option)));
   }
   if ('see' in step) {
     return expect(await locate(page, step.see, 'any', { visible: true, rowTimeout: SEE_ROW_MS })).toBeVisible();

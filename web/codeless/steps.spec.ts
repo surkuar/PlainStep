@@ -196,6 +196,29 @@ test.describe('time limits when the project sets none', () => {
   });
 });
 
+test.describe('select with a field', () => {
+  test('suggests two taps for the hidden input in a custom dropdown', async ({ page }) => {
+    await page.setContent(
+      '<label for="codes">Accepted Status Codes</label>' +
+        '<div><span>200-299</span><input id="codes" style="display:none"></div>',
+    );
+    page.setDefaultTimeout(1_000);
+    await expect(run(page, { select: { field: 'Accepted Status Codes', option: '300-399' } })).rejects.toThrow(
+      /<select>.*tap the dropdown.*tap the option/i,
+    );
+  });
+
+  test('accepts a native select and a text target that resolves to its label', async ({ page }) => {
+    await page.setContent(
+      '<label for="sort">Sort by</label><select id="sort"><option>Name</option><option>Price</option></select>',
+    );
+    await run(page, { select: { field: 'Sort by', option: 'Price' } });
+    await expect(page.locator('select')).toHaveValue('Price');
+    await run(page, { select: { field: { text: 'Sort by' }, option: 'Name' } });
+    await expect(page.locator('select')).toHaveValue('Name');
+  });
+});
+
 test.describe('more step types', () => {
   test('seeValue, seeTitle and checkbox state', async ({ page }) => {
     await page.setContent(

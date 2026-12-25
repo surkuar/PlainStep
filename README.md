@@ -176,7 +176,10 @@ CI: `real-apps.yml` runs all three on pushes to main, PRs and on demand.
 A few details:
 
 - `select: { field: Sort by, option: Price (low to high) }` finds the dropdown by its
-  label; leave `field` out to use the dropdown that offers that option.
+  label. Leave `field` out to use the dropdown that offers that option.
+  `select` works with native HTML `<select>` elements. For a custom dropdown,
+  tap the current value to open it, then tap the option. For example, use
+  `tap: 200-299` followed by `tap: 300-399`.
 - `seeUrl: inventory.html` checks that the URL contains that text as written. For a
   regular expression use `seeUrl: { matches: "/inventory\\.html$" }`.
 - `count` counts every match, including plain text targets (`count: { field: Add to cart, is: 6 }`).

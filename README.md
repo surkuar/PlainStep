@@ -24,7 +24,7 @@ It needs Node.js 22 or newer and `@playwright/test` 1.51 or newer.
 ```bash
 npm install -D @playwright/test plainstep
 npx playwright install chromium
-npx plainstep init        # adds flows/01_example.yaml and tests/plainstep.spec.ts
+npx plainstep init        # adds a sample flow, a spec file and playwright.config.ts
 npx playwright test       # runs every flow in flows/ as a test
 npx plainstep lint        # checks the flows for mistakes, no browser needed
 ```
@@ -90,11 +90,15 @@ Add `in: Some text` to an object target to look only inside the list item or
 table row containing that text, e.g. `check: { role: checkbox, in: Buy milk }`.
 A row with exactly that text wins; if several rows only contain it, the step fails.
 `tap: Some text` clicks the button or link with that name, or the plain text when
-there is none. `see` passes if any match is visible; `notSee` needs all of them gone.
+there is none. If several have that name, it takes the first one that nothing covers,
+so with a dialog open it uses the dialog's button. `see` passes if any match is visible; `notSee` needs all of them gone.
 `${UNIQUE}` is a fresh value per test for data that must not collide between runs.
 Every step already waits for its target (up to 5 s for `see`), so a fixed `wait`
 is rarely needed and makes tests slow and flaky. For a page that takes longer,
 use `waitFor: <target>`, which waits until the target shows.
+Actions and `waitFor` wait as long as `actionTimeout` in `playwright.config.ts` allows
+(10 s in the file `plainstep init` creates), or until shortly before the test times out
+when it isn't set. Then the step fails and says what it was waiting for.
 A few of the newer steps, in one example:
 
 ```yaml

@@ -3,7 +3,7 @@
  * The plainstep command.
  *
  *   npx plainstep lint [files or folders...]   check flows without a browser (default: flows)
- *   npx plainstep init [folder]                add a sample flow and spec file (default: .)
+ *   npx plainstep init [folder]                add a sample flow, spec file and Playwright config (default: .)
  *   npx plainstep schema                       print the path of flow.schema.json
  */
 import fs from 'node:fs';
@@ -15,7 +15,7 @@ const HELP = `Usage: plainstep <command>
 
 Commands:
   lint [paths...]   Check flow files and app.yaml files (default: flows)
-  init [folder]     Add a sample flow and a Playwright spec that runs it (default: .)
+  init [folder]     Add a sample flow, a spec that runs it and a Playwright config (default: .)
   schema            Print the path of flow.schema.json, for editor autocomplete
   --version         Print the version
 `;
@@ -35,6 +35,22 @@ import { defineFlowTests } from 'plainstep';
 
 defineFlowTests({ dir: 'flows' });
 `;
+
+const SAMPLE_CONFIG = `import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: 'tests',
+  use: {
+    // Your app's address, so a flow can say "open: /login".
+    baseURL: 'https://example.com',
+    // How long a step waits for its target before it fails and says why.
+    actionTimeout: 10_000,
+  },
+});
+`;
+
+/** The config files Playwright looks for. */
+const CONFIG_NAMES = ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs'].map((ext) => `playwright.config.${ext}`);
 
 function rel(file: string): string {
   return path.relative(process.cwd(), file) || file;
@@ -67,6 +83,9 @@ function init(folder = '.'): number {
   const root = path.resolve(folder);
   writeIfMissing(path.join(root, 'flows', '01_example.yaml'), SAMPLE_FLOW);
   writeIfMissing(path.join(root, 'tests', 'plainstep.spec.ts'), SAMPLE_SPEC);
+  const config = CONFIG_NAMES.map((name) => path.join(root, name)).find((file) => fs.existsSync(file));
+  if (config) console.log(`skipped ${rel(config)} (already exists)`);
+  else writeIfMissing(path.join(root, CONFIG_NAMES[0]), SAMPLE_CONFIG);
   console.log(`
 Next:
   npm install -D @playwright/test plainstep

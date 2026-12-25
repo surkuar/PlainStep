@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { runSteps, type Step } from './steps';
+import { runFlow, runSteps, type Step } from './steps';
 
 const run = (page: Page, ...steps: Step[]) => runSteps(page, steps, { fixed: {}, defaults: {} });
 
@@ -150,6 +150,49 @@ test.describe('tap by text with several matches', () => {
     await page.setContent(`${button('one')}${button('two')}${overlay('<p>Saving</p>')}`);
     page.setDefaultTimeout(3_000);
     await expect(run(page, { tap: 'Delete' })).rejects.toThrow(/intercepts pointer events/);
+  });
+});
+
+test.describe('time limits when the project sets none', () => {
+  // Without a limit of its own, each of these steps would run into the test timeout.
+  const limited = (page: Page, step: Step) => {
+    test.setTimeout(6_000);
+    return runFlow(page, { name: 'Limited', steps: [step] }, undefined, { startedAt: Date.now(), action: true, navigation: true });
+  };
+  const covered = '<a href="data:," download="a.txt">Save</a><div style="position:fixed;inset:0">Loading</div>';
+
+  test('a covered target fails with what is in the way', async ({ page }) => {
+    await page.setContent(covered);
+    await expect(limited(page, { tap: 'Save' })).rejects.toThrow(/intercepts pointer events/);
+  });
+
+  test('a covered download fails with what is in the way', async ({ page }) => {
+    await page.setContent(covered);
+    await expect(limited(page, { download: { tap: 'Save' } })).rejects.toThrow(/intercepts pointer events/);
+  });
+
+  test('a missing target fails with what it waited for', async ({ page }) => {
+    await expect(limited(page, { tap: 'Save' })).rejects.toThrow(/Timeout \d+ms exceeded[^]*Save/);
+  });
+
+  test('a missing in: row fails with what it waited for', async ({ page }) => {
+    await expect(limited(page, { tap: { role: 'button', in: 'Ada' } })).rejects.toThrow(/Timeout \d+ms exceeded[^]*Ada/);
+  });
+
+  test('a target that shows up late, but covered, still fails with what is in the way', async ({ page }) => {
+    await page.setContent('');
+    await page.evaluate((html) => setTimeout(() => (document.body.innerHTML = html), 2_500), covered);
+    await expect(limited(page, { tap: 'Save' })).rejects.toThrow(/Timeout \d+ms exceeded[^]*intercepts pointer events/);
+  });
+
+  test('a page that never answers fails with its address', async ({ page }) => {
+    await page.route('**/*', () => {});
+    await expect(limited(page, { open: 'http://localhost/slow' })).rejects.toThrow(/Timeout \d+ms exceeded[^]*slow/);
+  });
+
+  test("the project's own page timeout still wins", async ({ page }) => {
+    page.setDefaultTimeout(700);
+    await expect(limited(page, { tap: 'Save' })).rejects.toThrow(/Timeout 700ms exceeded/);
   });
 });
 

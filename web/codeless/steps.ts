@@ -168,8 +168,8 @@ interface Find {
   many?: boolean;
   /** Ignore hidden matches, so a hidden earlier one can't decide the result. */
   visible?: boolean;
-  /** How long an `in:` target waits for its row to show up (0: until the test times out). Omit to not wait. */
-  rowTimeout?: number;
+  /** How long an `in:` target waits for its row to show up ('action': as long as an action does). Omit to not wait. */
+  rowTimeout?: number | 'action';
 }
 
 /**
@@ -178,6 +178,7 @@ interface Find {
  */
 async function locate(page: Page, target: Target, purpose: Purpose, find: Find = {}): Promise<Locator> {
   const root = typeof target === 'object' && target.in ? await findRow(page, target.in, find.rowTimeout) : page;
+  applyLimits(page);
   return locateIn(root, target, purpose, find);
 }
 
@@ -187,14 +188,16 @@ async function locate(page: Page, target: Target, purpose: Purpose, find: Find =
  * rows are an error, so a step never acts on the wrong one. Of nested rows, the
  * innermost counts.
  */
-async function findRow(page: Page, text: string, timeout?: number): Promise<Locator> {
+async function findRow(page: Page, text: string, timeout?: Find['rowTimeout']): Promise<Locator> {
   const rows = page.getByRole('listitem').or(page.getByRole('row'));
   const innermost = (set: Locator) => set.filter({ hasNot: set });
   const exactText = page.getByText(text, { exact: true });
   const partial = innermost(rows.filter({ hasText: text }));
   const exact = innermost(rows.filter({ has: exactText }).or(rows.and(exactText)));
 
-  if (timeout !== undefined) {
+  if (timeout === 'action') {
+    await partial.first().waitFor({ state: 'attached' });
+  } else if (timeout !== undefined) {
     // If no row ever shows, the step itself fails and reports what it waited for.
     await partial.first().waitFor({ state: 'attached', timeout }).catch(() => {});
   }
@@ -248,7 +251,9 @@ async function locateTapText(page: Page, name: string): Promise<Locator> {
       () => true,
       () => false,
     );
-  return firstUncovered(page, hasControl ? control : text);
+  const target = await firstUncovered(page, hasControl ? control : text);
+  applyLimits(page);
+  return target;
 }
 
 /**
@@ -297,7 +302,7 @@ function indexOfUncovered(elements: Element[]): number {
 
 /** The dropdown for a select step: by its label/name, or the one that offers the option. */
 async function locateSelect(page: Page, field: Target | undefined, option: string): Promise<Locator> {
-  if (field !== undefined) return locate(page, field, 'select', { rowTimeout: 0 });
+  if (field !== undefined) return locate(page, field, 'select', { rowTimeout: 'action' });
   return page
     .locator('select')
     .filter({ has: page.locator('option', { hasText: option }) })
@@ -316,11 +321,47 @@ function describe(step: Step): string {
 }
 
 /**
+ * Time limits for steps in a project that sets no actionTimeout or navigationTimeout
+ * of its own. Playwright then lets an action wait until the test times out, and the
+ * report can lose which step was waiting and why.
+ */
+export interface StepLimits {
+  /** When the flow started (Date.now()). */
+  startedAt: number;
+  action: boolean;
+  navigation: boolean;
+}
+
+/** The least time a step gets, however late in the test it starts. */
+const MIN_STEP_MS = 1_000;
+
+/** Limits of the pages whose flow has any. A page belongs to one test. */
+const stepLimits = new WeakMap<Page, StepLimits>();
+
+/**
+ * Make the next wait give up shortly before the test does, so it can report its own
+ * error. Called again once a target is found, because finding it takes time too.
+ */
+function applyLimits(page: Page): void {
+  const limits = stepLimits.get(page);
+  if (!limits) return;
+  const { startedAt, action, navigation } = limits;
+  const total = test.info().timeout; // read each time: a test can change it; 0 means no limit
+  const spare = Math.min(5_000, Math.max(1_000, total * 0.1));
+  const left = total ? Math.max(MIN_STEP_MS, Math.floor(startedAt + total - spare - Date.now())) : 0;
+  // Set on the context, so a project's own page.setDefaultTimeout() still wins.
+  if (action) page.context().setDefaultTimeout(left);
+  if (navigation) page.context().setDefaultNavigationTimeout(left);
+}
+
+/**
  * Run a test flow. Its own env values are fixed (they win over E2E_ variables).
  * `dir` is the flow's folder: runFlow paths are resolved from it, so every app
  * under apps/ keeps its own shared sub-flows. Defaults to the working directory.
+ * Without `limits`, steps wait as long as the page's own timeouts allow.
  */
-export async function runFlow(page: Page, flow: Flow, dir = process.cwd()) {
+export async function runFlow(page: Page, flow: Flow, dir = process.cwd(), limits?: StepLimits) {
+  if (limits) stepLimits.set(page, limits);
   await runSteps(page, flow.steps, { fixed: { ...flow.env }, defaults: {}, builtIns: builtIns() }, dir);
 }
 
@@ -329,6 +370,7 @@ export async function runSteps(page: Page, steps: Step[], env: FlowEnv, dir = pr
     await test.step(describe(raw), async () => {
       if ('runFlow' in raw) return runSubFlow(page, raw.runFlow, env, dir);
       if ('if' in raw) return runIf(page, raw.if, env, dir);
+      applyLimits(page);
       return runStep(page, interpolate(raw, env), dir);
     });
   }
@@ -369,11 +411,11 @@ async function runStep(page: Page, step: Step, dir: string) {
   if ('open' in step) return void (await page.goto(step.open));
   if ('tap' in step) {
     const { tap } = step;
-    const target = typeof tap === 'string' ? await locateTapText(page, tap) : await locate(page, tap, 'any', { rowTimeout: 0 });
+    const target = typeof tap === 'string' ? await locateTapText(page, tap) : await locate(page, tap, 'any', { rowTimeout: 'action' });
     return target.click();
   }
   if ('fill' in step) {
-    return (await locate(page, step.fill.field, 'input', { rowTimeout: 0 })).fill(String(step.fill.value));
+    return (await locate(page, step.fill.field, 'input', { rowTimeout: 'action' })).fill(String(step.fill.value));
   }
   if ('select' in step) {
     const { field, option } = step.select;
@@ -403,11 +445,11 @@ async function runStep(page: Page, step: Step, dir: string) {
     return expect(await locate(page, step.count.field, 'any', { many: true })).toHaveCount(expected);
   }
   if ('press' in step) return page.keyboard.press(step.press);
-  if ('check' in step) return (await locate(page, step.check, 'any', { rowTimeout: 0 })).check();
-  if ('uncheck' in step) return (await locate(page, step.uncheck, 'any', { rowTimeout: 0 })).uncheck();
-  if ('hover' in step) return (await locate(page, step.hover, 'any', { rowTimeout: 0 })).hover();
+  if ('check' in step) return (await locate(page, step.check, 'any', { rowTimeout: 'action' })).check();
+  if ('uncheck' in step) return (await locate(page, step.uncheck, 'any', { rowTimeout: 'action' })).uncheck();
+  if ('hover' in step) return (await locate(page, step.hover, 'any', { rowTimeout: 'action' })).hover();
   if ('waitFor' in step) {
-    return (await locate(page, step.waitFor, 'any', { visible: true, rowTimeout: 0 })).waitFor({ state: 'visible' });
+    return (await locate(page, step.waitFor, 'any', { visible: true, rowTimeout: 'action' })).waitFor({ state: 'visible' });
   }
   if ('seeValue' in step) {
     const field = await locate(page, step.seeValue.field, 'input', { rowTimeout: SEE_ROW_MS });
@@ -421,7 +463,7 @@ async function runStep(page: Page, step: Step, dir: string) {
   if ('doubleTap' in step) {
     const { doubleTap } = step;
     const target =
-      typeof doubleTap === 'string' ? await locateTapText(page, doubleTap) : await locate(page, doubleTap, 'any', { rowTimeout: 0 });
+      typeof doubleTap === 'string' ? await locateTapText(page, doubleTap) : await locate(page, doubleTap, 'any', { rowTimeout: 'action' });
     return target.dblclick();
   }
   if ('screenshot' in step) {
@@ -433,12 +475,15 @@ async function runStep(page: Page, step: Step, dir: string) {
     const files = [step.upload.file].flat().map((f) => path.resolve(dir, f));
     const missing = files.filter((f) => !fs.existsSync(f));
     if (missing.length) throw new Error(`upload: no file ${missing.map((f) => `"${f}"`).join(', ')}`);
-    return (await locate(page, step.upload.field, 'input', { rowTimeout: 0 })).setInputFiles(files);
+    return (await locate(page, step.upload.field, 'input', { rowTimeout: 'action' })).setInputFiles(files);
   }
   if ('download' in step) {
     const { tap, name } = step.download;
-    const target = typeof tap === 'string' ? await locateTapText(page, tap) : await locate(page, tap, 'any', { rowTimeout: 0 });
-    const [download] = await Promise.all([page.waitForEvent('download'), target.click()]);
+    const target = typeof tap === 'string' ? await locateTapText(page, tap) : await locate(page, tap, 'any', { rowTimeout: 'action' });
+    const started = page.waitForEvent('download');
+    started.catch(() => {}); // when the click fails, its error is the one to report
+    await target.click();
+    const download = await started;
     const file = test.info().outputPath('downloads', download.suggestedFilename());
     await download.saveAs(file);
     if (name !== undefined) expect(download.suggestedFilename(), 'downloaded file name').toBe(String(name));

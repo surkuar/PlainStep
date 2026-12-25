@@ -53,6 +53,12 @@ check(run(npx, ['plainstep', '--version'], dir).trim() === pkg.version, 'plainst
 run(npx, ['plainstep', 'init'], dir);
 check(fs.existsSync(path.join(dir, 'flows', '01_example.yaml')), 'plainstep init adds a sample flow');
 check(fs.existsSync(path.join(dir, 'tests', 'plainstep.spec.ts')), 'plainstep init adds a spec file');
+const configFile = path.join(dir, 'playwright.config.ts');
+check(fs.readFileSync(configFile, 'utf8').includes('actionTimeout'), 'plainstep init adds a Playwright config with an actionTimeout');
+fs.renameSync(configFile, path.join(dir, 'playwright.config.mjs'));
+run(npx, ['plainstep', 'init'], dir);
+check(!fs.existsSync(configFile), 'plainstep init keeps an existing Playwright config');
+fs.rmSync(path.join(dir, 'playwright.config.mjs'));
 check(run(npx, ['plainstep', 'lint'], dir).includes('1 of 1 file(s) OK'), 'plainstep lint passes the sample flow');
 fs.writeFileSync(path.join(dir, 'flows', '02_typo.yaml'), 'name: Typo\nsteps:\n  - tapp: Login\n');
 const bad = run(npx, ['plainstep', 'lint'], dir, { expectFail: true });
@@ -83,6 +89,17 @@ if (process.env.PLAINSTEP_SKIP_BROWSER) {
   if (!exe) run(npx, ['playwright', 'install', 'chromium'], dir);
   const out = run(npx, ['playwright', 'test', '--reporter=list'], dir);
   check(out.includes('Visitor is greeted') && out.includes('1 passed'), 'a flow from the installed package runs in Chromium');
+
+  // No actionTimeout in this config: the step must still fail with its own error, not the test timeout.
+  const blocked = encodeURIComponent('<button>Save</button><div style="position:fixed;inset:0">Loading</div>');
+  fs.writeFileSync(
+    path.join(dir, 'local', '02_blocked.yaml'),
+    `name: Blocked\nsteps:\n  - open: "data:text/html,${blocked}"\n  - tap: Save\n`,
+  );
+  const report = run(npx, ['playwright', 'test', '--reporter=json', '--timeout=8000', '-g', 'Blocked'], dir, { expectFail: true });
+  const { results } = JSON.parse(report).suites[0].specs[0].tests[0];
+  const failed = results[0].steps?.find((s) => s.error);
+  check(failed?.title === 'tap: Save' && failed.error.message.includes('intercepts pointer events'), 'a blocked step fails with its name and the reason');
 }
 
 fs.rmSync(tarball);

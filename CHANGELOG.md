@@ -3,6 +3,15 @@
 All notable changes to PlainStep are listed here. Versions follow
 [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- `tap`, `doubleTap` and `download` by text take the first match that nothing covers.
+  With a dialog open, they click its button and not one of the same name behind it (#36).
+- A blocked or missing target fails with the step's own error, not only "Test timeout
+  exceeded", in projects that set no `actionTimeout` (#43).
+- `plainstep init` also creates a `playwright.config.ts` with `baseURL` and
+  `actionTimeout`, unless the project has a Playwright config.
+
 ## 0.1.0 (2026-12-21)
 
 First npm release.

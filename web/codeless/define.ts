@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from '@playwright/test';
+import { test, type PlaywrightTestArgs, type PlaywrightTestOptions } from '@playwright/test';
 import { loadApp, loadFlow, runFlow, type AppConfig, type Flow } from './steps';
 
 export interface FlowTestOptions {
@@ -28,6 +28,15 @@ export interface FlowTestOptions {
 export interface AppTestOptions {
   /** Folder with one sub-folder per app, each holding an app.yaml and its flows. */
   dir: string;
+}
+
+type FlowFixtures = PlaywrightTestArgs & Pick<PlaywrightTestOptions, 'actionTimeout' | 'navigationTimeout'>;
+
+/** Run one flow as the body of a test, with time limits where the project sets none. */
+function flowTest(flow: Flow, dir: string) {
+  return async ({ page, actionTimeout, navigationTimeout }: FlowFixtures) => {
+    await runFlow(page, flow, dir, { startedAt: Date.now(), action: !actionTimeout, navigation: !navigationTimeout });
+  };
 }
 
 const isYaml = (f: string) => f.endsWith('.yaml') || f.endsWith('.yml');
@@ -62,9 +71,7 @@ export function defineFlowTests(options: FlowTestOptions): void {
       continue;
     }
     const tags = asTags([...(options.tags ?? []), ...(flow.tags ?? [])]);
-    test(`${flow.name} [${name}]`, { tag: tags }, async ({ page }) => {
-      await runFlow(page, flow, path.dirname(file));
-    });
+    test(`${flow.name} [${name}]`, { tag: tags }, flowTest(flow, path.dirname(file)));
   }
 }
 
@@ -112,9 +119,7 @@ export function defineAppTests(options: AppTestOptions): void {
           continue;
         }
         const tags = asTags([folder, ...(app.tags ?? []), ...(flow.tags ?? [])]);
-        test(`${flow.name} [${name}]`, { tag: tags }, async ({ page }) => {
-          await runFlow(page, flow, dir);
-        });
+        test(`${flow.name} [${name}]`, { tag: tags }, flowTest(flow, dir));
       }
     });
   }

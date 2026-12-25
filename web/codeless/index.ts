@@ -16,6 +16,7 @@ export {
   type Flow,
   type FlowEnv,
   type Step,
+  type StepLimits,
   type Target,
 } from './steps';
 export { appProblems, assertValidApp, assertValidFlow, flowProblems, SCHEMA_FILE } from './validate';

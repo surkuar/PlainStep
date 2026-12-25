@@ -1,6 +1,6 @@
 {
   "name": "plainstep",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Plain-language end-to-end tests: write each step in YAML the way you would explain it, and PlainStep runs it with Playwright.",
   "keywords": [
     "e2e",

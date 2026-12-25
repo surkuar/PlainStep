@@ -89,7 +89,7 @@
         },
         "select": {
           "type": "object",
-          "description": "Choose an option in a dropdown. field is optional: without it, the dropdown that offers the option is used.",
+          "description": "Choose an option in a dropdown. field is optional: without it, the first visible dropdown that offers the option is used, and option must be its full visible label (case-sensitive). To choose by value, set field.",
           "required": ["option"],
           "additionalProperties": false,
           "properties": {

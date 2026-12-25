@@ -9,6 +9,238 @@ import { ENV_PREFIX, runFlow, runSteps, type Step } from './steps';
 
 const run = (page: Page, ...steps: Step[]) => runSteps(page, steps, { fixed: {}, defaults: {} });
 
+test.describe('select without a field', () => {
+  for (const { option, other } of [
+    { option: 'POST', other: 'PostgreSQL' },
+    { option: 'POST', other: 'post' },
+    { option: 'Price (low to high)', other: 'Price low to high' },
+    { option: 'a.b', other: 'axb' },
+  ]) {
+    test(`selects ${option} instead of ${other}`, async ({ page }) => {
+      await page.setContent(`
+        <select aria-label="Earlier">
+          <option value="unchanged">Unchanged</option>
+          <option value="other">${other}</option>
+        </select>
+        <select aria-label="Intended">
+          <option value="unchanged">Unchanged</option>
+          <option value="chosen">${option}</option>
+        </select>
+      `);
+
+      await run(page, { select: { option } });
+
+      await expect(page.getByRole('combobox', { name: 'Intended' })).toHaveValue('chosen');
+      await expect(page.getByRole('combobox', { name: 'Earlier' })).toHaveValue('unchanged');
+    });
+  }
+
+  for (const { name, option, text } of [
+    { name: 'indentation', option: 'POST', text: '\n  POST\n' },
+    { name: 'line breaks', option: 'Price (low to high)', text: 'Price (low\n to high)' },
+    { name: 'non-breaking spaces', option: 'Price (low to high)', text: 'Price&nbsp;(low&nbsp;to&nbsp;high)' },
+    { name: 'non-breaking padding', option: 'POST', text: '&nbsp;POST&nbsp;' },
+    { name: 'repeated whitespace', option: 'Price (low to high)', text: 'Price   (low\tto high)' },
+  ]) {
+    test(`normalizes ${name} when matching option text`, async ({ page }) => {
+      await page.setContent(`
+        <select aria-label="Earlier">
+          <option value="unchanged">Unchanged</option>
+          <option value="other">${option} extra</option>
+        </select>
+        <select aria-label="Intended">
+          <option value="unchanged">Unchanged</option>
+          <option value="chosen">${text}</option>
+        </select>
+      `);
+
+      await run(page, { select: { option } });
+
+      await expect(page.getByRole('combobox', { name: 'Intended' })).toHaveValue('chosen');
+      await expect(page.getByRole('combobox', { name: 'Earlier' })).toHaveValue('unchanged');
+    });
+  }
+
+  test('uses the displayed label even when the option text or accessible name differs', async ({ page }) => {
+    await page.setContent(`
+      <select aria-label="Earlier">
+        <option value="">Choose</option>
+        <option label="US dollars" aria-label="US">US</option>
+        <option label="">US</option>
+      </select>
+      <select aria-label="Intended">
+        <option value="">Choose</option>
+        <option value="country-us" label="US" aria-label="United States">US dollars</option>
+      </select>
+    `);
+
+    await run(page, { select: { option: 'US' } });
+
+    await expect(page.getByRole('combobox', { name: 'Intended' })).toHaveValue('country-us');
+    await expect(page.getByRole('combobox', { name: 'Earlier' })).toHaveValue('');
+  });
+
+  test('normalizes whitespace and treats quotes literally in option labels', async ({ page }) => {
+    await page.setContent(`
+      <select>
+        <option value="">Choose</option>
+        <option value="chosen" label="  Today's&nbsp;  &quot;special&quot; ">Other</option>
+      </select>
+    `);
+
+    await run(page, { select: { option: `Today's "special"` } });
+
+    await expect(page.locator('select')).toHaveValue('chosen');
+  });
+
+  test('waits for the matching option to arrive in an open shadow root', async ({ page }) => {
+    await page.setContent('<select><option>PostgreSQL</option></select><div id="host"></div>');
+    await page.evaluate(() => {
+      const root = document.querySelector('#host')!.attachShadow({ mode: 'open' });
+      root.innerHTML = '<select><option>Choose</option></select>';
+      setTimeout(() => root.querySelector('select')!.add(new Option('POST', 'chosen')), 250);
+    });
+
+    await run(page, { select: { option: 'POST' } });
+
+    await expect(page.locator('#host select')).toHaveValue('chosen');
+  });
+
+  test('retries if the dropdown is replaced while disabled', async ({ page }) => {
+    await page.setContent('<select disabled><option>Choose</option><option>POST</option></select>');
+    await page.evaluate(() => {
+      const original = document.querySelector('select')!;
+      setTimeout(() => {
+        const replacement = original.cloneNode(true) as HTMLSelectElement;
+        replacement.disabled = false;
+        original.replaceWith(replacement);
+      }, 250);
+    });
+
+    await run(page, { select: { option: 'POST' } });
+
+    await expect(page.locator('select')).toHaveValue('POST');
+  });
+
+  test('follows its dropdown when it is replaced and another is added above it', async ({ page }) => {
+    await page.setContent('<select aria-label="Intended" disabled><option>Choose</option><option>POST</option></select>');
+    await page.evaluate(() => {
+      const intended = document.querySelector('select')!;
+      setTimeout(() => {
+        const replacement = intended.cloneNode(true) as HTMLSelectElement;
+        replacement.disabled = false;
+        intended.replaceWith(replacement);
+        replacement.insertAdjacentHTML('beforebegin', '<select aria-label="Late"><option>Other</option></select>');
+      }, 250);
+    });
+
+    await run(page, { select: { option: 'POST' } });
+
+    await expect(page.getByRole('combobox', { name: 'Intended' })).toHaveValue('POST');
+  });
+
+  for (const style of ['display: none', 'visibility: hidden']) {
+    test(`passes over an earlier dropdown with ${style}`, async ({ page }) => {
+      await page.setContent(`
+        <select aria-label="Menu" style="${style}"><option>Choose</option><option>POST</option></select>
+        <select aria-label="Intended"><option>Choose</option><option>POST</option></select>
+      `);
+
+      await run(page, { select: { option: 'POST' } });
+
+      await expect(page.locator('[aria-label="Intended"]')).toHaveValue('POST');
+      await expect(page.locator('[aria-label="Menu"]')).toHaveValue('Choose');
+    });
+  }
+
+  test('waits for a matching dropdown to be shown', async ({ page }) => {
+    await page.setContent('<select style="display: none"><option>Choose</option><option>POST</option></select>');
+    await page.evaluate(() => void setTimeout(() => (document.querySelector('select')!.style.display = ''), 250));
+
+    await run(page, { select: { option: 'POST' } });
+
+    await expect(page.locator('select')).toHaveValue('POST');
+  });
+
+  test('finds the dropdown again if it is replaced while its option is disabled', async ({ page }) => {
+    await page.setContent('<select><option>Choose</option><option disabled>POST</option></select>');
+    await page.evaluate(() => {
+      const original = document.querySelector('select')!;
+      setTimeout(() => {
+        const replacement = original.cloneNode(true) as HTMLSelectElement;
+        replacement.options[1].disabled = false;
+        original.replaceWith(replacement);
+      }, 500);
+    });
+
+    await run(page, { select: { option: 'POST' } });
+
+    await expect(page.locator('select')).toHaveValue('POST');
+  });
+
+  test('says which option is missing and how to match it', async ({ page }) => {
+    await page.setContent('<select><option value="US">US dollars</option></select>');
+    page.setDefaultTimeout(500);
+
+    await expect(run(page, { select: { option: 'US' } })).rejects.toThrow(
+      /No visible, enabled dropdown offered the option "US".*full visible label.*add "field"/,
+    );
+  });
+
+  test('requires full visible text rather than an earlier option value', async ({ page }) => {
+    await page.setContent(`
+      <select aria-label="Currency">
+        <option value="unchanged">Unchanged</option>
+        <option value="US">US dollars</option>
+      </select>
+      <select aria-label="Country">
+        <option value="unchanged">Unchanged</option>
+        <option value="chosen">US</option>
+      </select>
+    `);
+
+    await run(page, { select: { option: 'US' } });
+
+    await expect(page.getByRole('combobox', { name: 'Country' })).toHaveValue('chosen');
+    await expect(page.getByRole('combobox', { name: 'Currency' })).toHaveValue('unchanged');
+  });
+
+  test('still selects by value when a field is specified', async ({ page }) => {
+    await page.setContent(`
+      <select aria-label="Currency">
+        <option value="unchanged">Unchanged</option>
+        <option value="US">US dollars</option>
+      </select>
+    `);
+
+    await run(page, { select: { field: 'Currency', option: 'US' } });
+
+    await expect(page.getByRole('combobox', { name: 'Currency' })).toHaveValue('US');
+  });
+});
+
+test.describe('select option value collisions', () => {
+  const html = `
+    <select aria-label="Currency">
+      <option value="">Choose</option>
+      <option value="US">US dollars</option>
+      <option value="country-us">US</option>
+    </select>
+  `;
+
+  test('fieldless selection uses visible text when another option value collides', async ({ page }) => {
+    await page.setContent(html);
+    await run(page, { select: { option: 'US' } });
+    await expect(page.getByRole('combobox', { name: 'Currency' })).toHaveValue('country-us');
+  });
+
+  test('explicit field selection still accepts the option value', async ({ page }) => {
+    await page.setContent(html);
+    await run(page, { select: { field: 'Currency', option: 'US' } });
+    await expect(page.getByRole('combobox', { name: 'Currency' })).toHaveValue('US');
+  });
+});
+
 test.describe('in: picks the right row', () => {
   const item = (text: string) => `<li>${text}<input type="checkbox" aria-label="${text}"></li>`;
   const box = (page: Page, name: string) => page.getByRole('checkbox', { name, exact: true });
@@ -294,6 +526,15 @@ test.describe('values from E2E_ variables stay out of the report', () => {
     await page.setContent(html);
     await run(page, fill);
     await expect(page.getByLabel('Password')).toHaveValue(secret);
+  });
+
+  test('a missing option keeps even parts of a quoted secret out of the error', async ({ page }) => {
+    process.env[`${ENV_PREFIX}SPEC_SECRET`] = "private'choice";
+    await page.setContent('<select><option>Other</option></select>');
+    page.setDefaultTimeout(500);
+    const error = await failure(page, { select: { option: '${SPEC_SECRET}' } });
+    expect(error).toContain('offered the option "***"');
+    expect(error).not.toMatch(/private|choice/);
   });
 
   test('a blocked fill does not show the value in its error', async ({ page }) => {

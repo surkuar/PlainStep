@@ -176,7 +176,8 @@ CI: `real-apps.yml` runs all three on pushes to main, PRs and on demand.
 A few details:
 
 - `select: { field: Sort by, option: Price (low to high) }` finds the dropdown by its
-  label. Leave `field` out to use the dropdown that offers that option.
+  label. Leave `field` out to use the first visible dropdown that offers that option; `option`
+  must then be its full visible label (case-sensitive). To choose by value, add `field`.
   `select` works with native HTML `<select>` elements. For a custom dropdown,
   tap the current value to open it, then tap the option. For example, use
   `tap: 200-299` followed by `tap: 300-399`.

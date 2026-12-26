@@ -269,6 +269,35 @@ test.describe('in: picks the right row', () => {
     await expect(box(page, 'Buy milk')).toBeChecked();
   });
 
+  test('finds a monitor reading inside a link', async ({ page }) => {
+    await page.setContent(`
+      <div>
+        <a href="/1"><span>other</span><span>90%</span></a>
+        <a href="/2"><span>my-monitor</span><span>100%</span></a>
+      </div>
+    `);
+    await run(page, { see: { text: '100%', in: 'my-monitor' } });
+    await run(page, { notSee: { text: '90%', in: 'my-monitor' } });
+  });
+
+  test('uses the smallest matching card and prefers exact text', async ({ page }) => {
+    await page.setContent(`
+      <div>
+        <div><span>Adam</span><input type="checkbox" aria-label="Adam"></div>
+        <div><span>Ada</span><input type="checkbox" aria-label="Ada"></div>
+      </div>
+    `);
+    await run(page, { check: { role: 'checkbox', in: 'Ada' } });
+    await expect(box(page, 'Ada')).toBeChecked();
+    await expect(box(page, 'Adam')).not.toBeChecked();
+    await expect(run(page, { check: { role: 'checkbox', in: 'Ad' } })).rejects.toThrow(/2 rows match "Ad"/);
+  });
+
+  test('does not look outside a matching list item for a missing target', async ({ page }) => {
+    await page.setContent('<div><ul><li>Ada</li></ul><button>Edit</button></div>');
+    await run(page, { notSee: { role: 'button', name: 'Edit', in: 'Ada' } });
+  });
+
   test('works with table cells and a row that appears late', async ({ page }) => {
     await page.setContent('<table></table>');
     await page.evaluate(() => {
@@ -408,7 +437,9 @@ test.describe('time limits when the project sets none', () => {
   });
 
   test('a missing in: row fails with what it waited for', async ({ page }) => {
-    await expect(limited(page, { tap: { role: 'button', in: 'Ada' } })).rejects.toThrow(/Timeout \d+ms exceeded[^]*Ada/);
+    await expect(limited(page, { tap: { role: 'button', in: 'Ada' } })).rejects.toThrow(
+      /Timeout \d+ms exceeded[^]*no list item or table row contains "Ada"/,
+    );
   });
 
   test('a target that shows up late, but covered, still fails with what is in the way', async ({ page }) => {

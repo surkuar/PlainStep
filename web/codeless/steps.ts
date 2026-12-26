@@ -185,35 +185,48 @@ interface Find {
  * narrowed to the first one unless `many` is set.
  */
 async function locate(page: Page, target: Target, purpose: Purpose, find: Find = {}): Promise<Locator> {
-  const root = typeof target === 'object' && target.in ? await findRow(page, target.in, find.rowTimeout) : page;
+  let root: Page | Locator = page;
+  if (typeof target === 'object' && target.in) {
+    const matches = locateIn(page, target, purpose, { ...find, many: true });
+    root = await findRow(page, target.in, matches, find.rowTimeout);
+  }
   applyLimits(page);
   return locateIn(root, target, purpose, find);
 }
 
 /**
- * The list item or table row an `in:` target means. A row holding an element
- * with exactly that text wins over rows that only contain it; several separate
- * rows are an error, so a step never acts on the wrong one. Of nested rows, the
- * innermost counts.
+ * Prefer list items and table rows. Otherwise use the smallest container
+ * holding both the row text and the target, as in a list of monitor cards.
+ * In either case prefer exact text and refuse to guess between rows.
  */
-async function findRow(page: Page, text: string, timeout?: Find['rowTimeout']): Promise<Locator> {
+async function findRow(page: Page, text: string, target: Locator, timeout?: Find['rowTimeout']): Promise<Locator> {
   const rows = page.getByRole('listitem').or(page.getByRole('row'));
   const innermost = (set: Locator) => set.filter({ hasNot: set });
   const exactText = page.getByText(text, { exact: true });
-  const partial = innermost(rows.filter({ hasText: text }));
-  const exact = innermost(rows.filter({ has: exactText }).or(rows.and(exactText)));
+  const partial = rows.filter({ hasText: text });
+  // Don't join the text in one linked card to a reading in another.
+  const links = page.locator('a[href], article');
+  const matchingLinks = links.filter({ hasText: text }).or(links.filter({ has: target }));
+  const cards = page.locator('*:not(html, body)')
+    .filter({ hasText: text, has: target })
+    .filter({ hasNot: matchingLinks.nth(1) });
 
-  if (timeout === 'action') {
-    await partial.first().waitFor({ state: 'attached' });
-  } else if (timeout !== undefined) {
-    // If no row ever shows, the step itself fails and reports what it waited for.
-    await partial.first().waitFor({ state: 'attached', timeout }).catch(() => {});
+  if (timeout !== undefined) {
+    try {
+      const wait = timeout === 'action' ? undefined : timeout;
+      await partial.or(cards).first().waitFor({ state: 'attached', timeout: wait });
+    } catch (err) {
+      if (!(err instanceof errors.TimeoutError)) throw err;
+      const reason = `no list item or table row contains "${text}", and no card contains both it and the target`;
+      throw new Error(`${err.message.split('\n')[0]} ${reason}`);
+    }
   }
-  const exactCount = await exact.count();
-  const found = exactCount > 0 ? exact : partial;
-  const count = exactCount > 0 ? exactCount : await partial.count();
+  const candidates = (await partial.count()) > 0 ? partial : cards;
+  const exact = innermost(candidates.filter({ has: exactText }).or(candidates.and(exactText)));
+  const found = (await exact.count()) > 0 ? exact : innermost(candidates);
+  const count = await found.count();
   if (count > 1) {
-    throw new Error(`${count} rows match "${text}". Use text that appears in only one list item or table row`);
+    throw new Error(`${count} rows match "${text}". Use text that appears in only one row`);
   }
   return found;
 }

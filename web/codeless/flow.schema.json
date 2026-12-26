@@ -168,11 +168,13 @@
         },
         "upload": {
           "type": "object",
-          "description": "Choose a file (or several) in a file input. Paths are relative to the flow's folder.",
-          "required": ["field", "file"],
+          "description": "Choose files using a file input or a button that opens a file picker. Paths are relative to the flow's folder.",
+          "required": ["file"],
+          "oneOf": [{ "required": ["field"] }, { "required": ["tap"] }],
           "additionalProperties": false,
           "properties": {
             "field": { "$ref": "#/definitions/target" },
+            "tap": { "$ref": "#/definitions/target" },
             "file": {
               "oneOf": [
                 { "type": "string", "minLength": 1 },

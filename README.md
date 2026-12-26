@@ -112,9 +112,12 @@ steps:
   - seeChecked: { label: Remember me }
   - doubleTap: Buy milk              # e.g. to edit a list item
   - upload: { field: Open SVG, file: files/logo.svg }   # relative to the flow file
+  - upload: { tap: Choose files, file: [files/one.txt, files/two.txt] }
   - download: { tap: Download, name: result.svg }
   - screenshot: settings-page        # attached to the HTML report
 ```
+
+For upload, use either `field` for a file input or `tap` for a button that opens the file picker; not both.
 
 Developers add new step types in `web/codeless/steps.ts` and in `web/codeless/flow.schema.json`.
 

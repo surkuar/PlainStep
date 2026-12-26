@@ -105,6 +105,14 @@ test.describe('flow checker', () => {
     ).toEqual([]);
   });
 
+  test('upload requires exactly one of field or tap', () => {
+    const check = (upload: unknown) => flowProblems(flow([{ upload }]));
+    expect(check({ field: 'File', file: 'one.txt' })).toEqual([]);
+    expect(check({ tap: 'Choose file', file: ['one.txt', 'two.txt'] })).toEqual([]);
+    expect(check({ file: 'one.txt' })).not.toEqual([]);
+    expect(check({ field: 'File', tap: 'Choose file', file: 'one.txt' })).not.toEqual([]);
+  });
+
   test('a misspelt action', () => {
     expect(flowProblems(flow([{ open: '/' }, { taps: 'Login' }]))).toEqual([
       expect.stringMatching(/^step 2: unknown action "taps" \(did you mean "tap"\?\)/),

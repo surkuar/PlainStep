@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test, type ElementHandle, type Locator, type Page } from '@playwright/test';
+import { errors, expect, test, type ElementHandle, type Locator, type Page } from '@playwright/test';
 import YAML from 'yaml';
 import { assertValidApp, assertValidFlow, STEP_NAMES } from './validate';
 
@@ -48,7 +48,11 @@ export type Step =
   | { doubleTap: Target }
   | { screenshot: string } // saved and attached to the report
   | { if: { visible: Target; then: Step[]; timeout?: number } } // optional steps
-  | { upload: { field: Target; file: string | string[] } } // paths relative to the flow
+  | {
+      upload: // paths relative to the flow
+        | { field: Target; file: string | string[] }
+        | { tap: Target; file: string | string[] };
+    }
   | { download: { tap: Target; name?: string } }
   | { waitFor: Target } // wait until it shows; use instead of wait
   | { wait: number }; // fixed pause, a common cause of flaky tests
@@ -612,6 +616,23 @@ async function runStep(page: Page, step: Step, dir: string) {
     const files = [step.upload.file].flat().map((f) => path.resolve(dir, f));
     const missing = files.filter((f) => !fs.existsSync(f));
     if (missing.length) throw new Error(`upload: no file ${missing.map((f) => `"${f}"`).join(', ')}`);
+    if ('tap' in step.upload) {
+      const { tap } = step.upload;
+      const target =
+        typeof tap === 'string'
+          ? await locateTapText(page, tap)
+          : await locate(page, tap, 'any', { rowTimeout: 'action' });
+      const started = page.waitForEvent('filechooser');
+      started.catch(() => {}); // when the click fails, its error is the one to report
+      await target.click();
+      const chooser = await started.catch((err) => {
+        if (err instanceof errors.TimeoutError) {
+          throw new Error(`upload: tapping ${JSON.stringify(tap)} didn't open a file picker`);
+        }
+        throw err;
+      });
+      return chooser.setFiles(files);
+    }
     return (await locate(page, step.upload.field, 'input', { rowTimeout: 'action' })).setInputFiles(files);
   }
   if ('download' in step) {

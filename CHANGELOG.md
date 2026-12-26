@@ -5,6 +5,11 @@ All notable changes to PlainStep are listed here. Versions follow
 
 ## Unreleased
 
+### Added
+
+- `upload` takes `tap` as an alternative to `field`, for a button that opens the file
+  picker (#49).
+
 ### Changed
 
 - **Breaking change** — Without `field`, `select` requires the full visible label,
@@ -17,6 +22,8 @@ All notable changes to PlainStep are listed here. Versions follow
 
 - Without `field`, `select` passes over hidden dropdowns that offer the same option,
   such as one in a closed mobile menu.
+- `select` with a `field` that isn't a native `<select>` fails with a hint to tap the
+  dropdown, then tap the option, instead of only a timeout (#48).
 
 ## 0.2.0 (2026-12-25)
 

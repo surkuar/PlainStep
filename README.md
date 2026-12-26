@@ -1,7 +1,7 @@
 # PlainStep
 
 [![npm](https://img.shields.io/npm/v/plainstep?logo=npm&color=cb3837)](https://www.npmjs.com/package/plainstep)
-[![CI](https://github.com/surkuar/PlainStep/actions/workflows/ci.yml/badge.svg)](https://github.com/surkuar/PlainStep/actions/workflows/ci.yml)
+[![CI](https://github.com/surkuar/PlainStep/actions/workflows/ci.yml/badge.svg)](https://github.com/surkuar/PlainStep/actions/workflows/ci.yml) [![Web](https://github.com/surkuar/PlainStep/actions/workflows/web.yml/badge.svg)](https://github.com/surkuar/PlainStep/actions/workflows/web.yml) [![Mobile](https://github.com/surkuar/PlainStep/actions/workflows/mobile.yml/badge.svg)](https://github.com/surkuar/PlainStep/actions/workflows/mobile.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/surkuar/PlainStep/badge)](https://scorecard.dev/viewer/?uri=github.com/surkuar/PlainStep)
 
 Plain-language end-to-end tests: write each step the way you would explain it, and
 PlainStep runs it.

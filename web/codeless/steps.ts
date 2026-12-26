@@ -559,8 +559,15 @@ async function runStep(page: Page, step: Step, dir: string) {
   if ('select' in step) {
     const { field, option } = step.select;
     if (field === undefined) return selectByLabel(page, String(option));
-    const target = await locate(page, field, 'select', { rowTimeout: 'action' });
-    return void (await target.selectOption(String(option)));
+    const dropdown = await locate(page, field, 'select', { rowTimeout: 'action' });
+    // Playwright also accepts a label that points to a native select.
+    const native = await dropdown.evaluate(
+      (el) => el instanceof HTMLSelectElement || el.closest('label')?.control instanceof HTMLSelectElement,
+    );
+    if (!native) {
+      throw new Error('select needs a native <select>. For a custom dropdown, tap the dropdown, then tap the option.');
+    }
+    return void (await dropdown.selectOption(String(option)));
   }
   if ('see' in step) {
     return expect(await locate(page, step.see, 'any', { visible: true, rowTimeout: SEE_ROW_MS })).toBeVisible();

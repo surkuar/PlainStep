@@ -13,7 +13,7 @@ Thanks for helping. Most changes are a new or fixed test flow, and those need no
 4. Check it without a browser: `npm run lint:flows`. Then run it:
    `npx playwright test --project=codeless -g "<flow name>"`.
 
-The step list and target rules are in the [README](README.md#a-codeless-web-test).
+The step list and target rules are in the [step reference](docs/steps.md).
 VS Code with the recommended YAML extension autocompletes steps as you type.
 
 ## Add a mobile flow (no code)

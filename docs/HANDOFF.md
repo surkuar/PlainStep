@@ -78,7 +78,7 @@ Example: QA asks for `clear: <field>` to empty an input.
    `locate` turns any target into a Playwright locator, including `in:` rows.
 4. **Test** (`web/codeless/steps.spec.ts`): a small page with `page.setContent(...)`,
    run the step, check the result.
-5. **Docs**: add it to the step list in the README.
+5. **Docs**: add it to `docs/steps.md` and the step table in the README.
 
 `npm run lint:flows` picks up the new step automatically (the validator reads the
 schema), and so does the "did you mean" hint for typos.
@@ -116,9 +116,9 @@ schema), and so does the "did you mean" hint for typos.
   (`baseUrl`, and `testIdAttribute` if your app uses `data-testid` instead of `data-test`).
 - Secrets: write `${PASSWORD}` in a flow and set `E2E_PASSWORD` as a CI secret. Only
   `E2E_`-prefixed variables are read, and the HTML report hides their values. Traces don't:
-  see [Where `${VAR}` values come from](../README.md#where-var-values-come-from).
-- In another repository, install the npm package instead: see "Use PlainStep in your
-  own project" in the README.
+  see [Where `${VAR}` values come from](steps.md#where-var-values-come-from).
+- In another repository, install the npm package instead: see [Getting started](../README.md#getting-started)
+  in the README.
 
 **Mobile**
 

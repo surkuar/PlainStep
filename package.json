@@ -11,7 +11,10 @@
     "no-code",
     "playwright",
     "yaml",
-    "qa"
+    "qa",
+    "e2e-testing",
+    "playwright-test",
+    "yaml-testing"
   ],
   "homepage": "https://github.com/surkuar/PlainStep#readme",
   "bugs": {

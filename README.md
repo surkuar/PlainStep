@@ -1,20 +1,11 @@
 # PlainStep
 
 [![npm](https://img.shields.io/npm/v/plainstep?logo=npm&color=cb3837)](https://www.npmjs.com/package/plainstep)
+[![npm downloads](https://img.shields.io/npm/dm/plainstep?color=cb3837)](https://www.npmjs.com/package/plainstep)
 [![CI](https://github.com/surkuar/PlainStep/actions/workflows/ci.yml/badge.svg)](https://github.com/surkuar/PlainStep/actions/workflows/ci.yml) [![Web](https://github.com/surkuar/PlainStep/actions/workflows/web.yml/badge.svg)](https://github.com/surkuar/PlainStep/actions/workflows/web.yml) [![Mobile](https://github.com/surkuar/PlainStep/actions/workflows/mobile.yml/badge.svg)](https://github.com/surkuar/PlainStep/actions/workflows/mobile.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/surkuar/PlainStep/badge)](https://scorecard.dev/viewer/?uri=github.com/surkuar/PlainStep)
 
 Plain-language end-to-end tests: write each step the way you would explain it, and
 PlainStep runs it.
-
-End-to-end tests for web and mobile in one repo and one CI pipeline, with two ways to write them:
-
-| Who | Web (Playwright) | Mobile, Android + iOS (Maestro) |
-| --- | --- | --- |
-| QA / PMs, no code | YAML steps in `web/codeless/flows/`, or record with `npm run record:web` | YAML flows in `mobile/.maestro/flows/`, or build visually with `maestro studio` |
-| Developers | TypeScript + page objects in `web/tests/` and `web/pages/` | JavaScript hooks via Maestro `runScript` when needed |
-
-Demo targets (public): [Sauce Demo](https://www.saucedemo.com) for web and
-Sauce Labs [My Demo App RN v1.3.0](https://github.com/saucelabs/my-demo-app-rn/releases/tag/v1.3.0) for mobile.
 
 ## Use PlainStep in your own project
 
@@ -29,6 +20,16 @@ npx playwright test       # runs every flow in flows/ as a test
 npx plainstep lint        # checks the flows for mistakes, no browser needed
 ```
 
+`init` writes a first flow, `flows/01_example.yaml`, much like this one:
+
+```yaml
+name: Visitor sees the example page
+steps:
+  - open: https://example.com
+  - see: Example Domain
+  - seeUrl: example.com
+```
+
 The spec file is two lines:
 
 ```ts
@@ -39,6 +40,18 @@ defineFlowTests({ dir: 'flows' });
 Flows in `flows/common/` are shared sub-flows, run only through `runFlow`. For
 autocomplete in VS Code, point the YAML extension at the schema that
 `npx plainstep schema` prints (`node_modules/plainstep/dist/flow.schema.json`).
+
+## What is in this repository
+
+End-to-end tests for web and mobile in one repo and one CI pipeline, with two ways to write them:
+
+| Who | Web (Playwright) | Mobile, Android + iOS (Maestro) |
+| --- | --- | --- |
+| QA / PMs, no code | YAML steps in `web/codeless/flows/`, or record with `npm run record:web` | YAML flows in `mobile/.maestro/flows/`, or build visually with `maestro studio` |
+| Developers | TypeScript + page objects in `web/tests/` and `web/pages/` | JavaScript hooks via Maestro `runScript` when needed |
+
+Demo targets (public): [Sauce Demo](https://www.saucedemo.com) for web and
+Sauce Labs [My Demo App RN v1.3.0](https://github.com/saucelabs/my-demo-app-rn/releases/tag/v1.3.0) for mobile.
 
 ## Quick start (web)
 

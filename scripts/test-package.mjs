@@ -18,7 +18,13 @@ const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const shell = process.platform === 'win32';
 
 function run(cmd, args, cwd, { expectFail = false } = {}) {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', shell });
+  const r = spawnSync(cmd, args, {
+    cwd,
+    encoding: 'utf8',
+    shell,
+    // npm 12 prints notices around npx output, which the checks below read.
+    env: { ...process.env, npm_config_loglevel: 'warn' },
+  });
   const out = `${r.stdout}${r.stderr}`;
   if (expectFail ? r.status === 0 : r.status !== 0) {
     throw new Error(`${cmd} ${args.join(' ')} ${expectFail ? 'should have failed' : `failed (${r.status})`}:\n${out}`);
@@ -31,7 +37,8 @@ function check(ok, what) {
 }
 
 // 1. Pack and check what goes into the package.
-const [packed] = JSON.parse(execFileSync(npm, ['pack', '--json', '--silent'], { cwd: repo, encoding: 'utf8', shell }));
+// npm 11 prints a list here, npm 12 an object keyed by package name.
+const [packed] = Object.values(JSON.parse(execFileSync(npm, ['pack', '--json', '--silent'], { cwd: repo, encoding: 'utf8', shell })));
 const files = packed.files.map((f) => f.path);
 check(files.includes('dist/index.js') && files.includes('dist/cli.js'), 'package has the compiled runner and CLI');
 check(files.includes('dist/flow.schema.json'), 'package has flow.schema.json');

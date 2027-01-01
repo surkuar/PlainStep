@@ -12,9 +12,14 @@ Steps: `open`, `tap`, `doubleTap`, `fill`, `select`, `check`, `uncheck`, `hover`
 visible text, or `{ id: ... }` for a test id attribute (`data-test` by default; the first one if several share it).
 `{ label: ... }`, `{ placeholder: ... }`, `{ text: ... }` and
 `{ role: ..., name: ... }` match the whole text; add `exact: false` to match part of it.
-Add `in: Some text` to an object target to look only inside the list item or
-table row containing that text, e.g. `check: { role: checkbox, in: Buy milk }`.
-A row with exactly that text wins; if several rows only contain it, the step fails.
+Add `in: Some text` to an object target to look inside a list item or table row
+containing that text, e.g. `check: { role: checkbox, in: Buy milk }`.
+If no such row matches, PlainStep chooses a link (`a[href]`) by its text
+before looking for the target inside it, e.g. `see: { text: "100%", in: my-monitor }`.
+Use text unique to the link. PlainStep skips articles and plain divs because
+they may contain controls for other items.
+An exact match wins even if it lacks the target. If several rows or links
+still match, the step fails.
 `tap: Some text` clicks the button or link with that name, or the plain text when
 there is none. If several have that name, it takes the first one that nothing covers,
 so with a dialog open it uses the dialog's button. `see` passes if any match is visible; `notSee` needs all of them gone.

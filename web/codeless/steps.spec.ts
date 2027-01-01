@@ -269,6 +269,97 @@ test.describe('in: picks the right row', () => {
     await expect(box(page, 'Buy milk')).toBeChecked();
   });
 
+  test('finds a monitor reading inside a link', async ({ page }) => {
+    await page.setContent(`
+      <div>
+        <a href="/1"><span>other</span><span>90%</span></a>
+        <a href="/2"><span>my-monitor</span><span>100%</span></a>
+      </div>
+    `);
+    await run(page, { see: { text: '100%', in: 'my-monitor' } });
+    await run(page, { notSee: { text: '90%', in: 'my-monitor' } });
+  });
+
+  test('finds a reading in a link with nested divs', async ({ page }) => {
+    await page.setContent('<a href="/1"><div>my-monitor</div><div>100%</div></a>');
+    await run(page, { see: { text: '100%', in: 'my-monitor' } });
+  });
+
+  for (const label of ['<h1>Welcome Ada</h1>', 'Ada']) {
+    test(`does not match ${label} outside a plain div containing a button`, async ({ page }) => {
+      await page.setContent(`<div>${label}<div><span>Bob</span> <button>Delete</button></div></div>`);
+      page.setDefaultTimeout(1_000);
+      await expect(run(page, { tap: { role: 'button', name: 'Delete', in: 'Ada' } })).rejects.toThrow(/no card/);
+    });
+  }
+
+  test('prefers an exact match between links', async ({ page }) => {
+    await page.setContent(`
+      <div>
+        <a href="/adam"><span>Adam</span><input type="checkbox" aria-label="Adam"></a>
+        <a href="/ada"><span>Ada</span><input type="checkbox" aria-label="Ada"></a>
+      </div>
+    `);
+    await run(page, { check: { role: 'checkbox', in: 'Ada' } });
+    await expect(box(page, 'Ada')).toBeChecked();
+    await expect(box(page, 'Adam')).not.toBeChecked();
+    await expect(run(page, { check: { role: 'checkbox', in: 'Ad' } })).rejects.toThrow(/2 rows match "Ad"/);
+  });
+
+  test('does not tap a button in a partial link match when the exact link lacks it', async ({ page }) => {
+    await page.setContent(`
+      <a href="#1"><span>Ada</span></a>
+      <a href="#2"><span>Adam</span> <button>Delete</button></a>
+    `);
+    page.setDefaultTimeout(1_000);
+    await expect(run(page, { tap: { role: 'button', name: 'Delete', in: 'Ada' } })).rejects.toThrow(/timeout/i);
+  });
+
+  test('does not read a value from a partial link match when the exact link lacks it', async ({ page }) => {
+    await page.setContent(`
+      <a href="#1"><span>my-monitor</span><span>50%</span></a>
+      <a href="#2"><span>my-monitor-2</span><span>100%</span></a>
+    `);
+    await expect(run(page, { see: { text: '100%', in: 'my-monitor' } })).rejects.toThrow(/visible|not found/i);
+  });
+
+  test('does not use an article heading to tap an unrelated button', async ({ page }) => {
+    await page.setContent(`
+      <article><h1>Welcome Ada</h1>
+        <div><span>Bob</span> <button>Delete</button></div>
+      </article>
+    `);
+    page.setDefaultTimeout(1_000);
+    await expect(run(page, { tap: { role: 'button', name: 'Delete', in: 'Ada' } })).rejects.toThrow(/no card/);
+  });
+
+  test('does not read a value from a sibling card', async ({ page }) => {
+    await page.setContent(`
+      <div>
+        <div><span>my-monitor</span> <span>50%</span></div>
+        <div><span>other</span> <span>100%</span></div>
+      </div>
+    `);
+    await expect(run(page, { see: { text: '100%', in: 'my-monitor' } })).rejects.toThrow(/no card/);
+  });
+
+  test('does not tap a button in a sibling card', async ({ page }) => {
+    await page.setContent('<div><div><span>Ada</span></div><div><span>Bob</span> <button>Delete</button></div></div>');
+    page.setDefaultTimeout(1_000);
+    await expect(run(page, { tap: { role: 'button', in: 'Ada' } })).rejects.toThrow(/no card/);
+  });
+
+  test('does not use a heading to tap a button in an unrelated row', async ({ page }) => {
+    await page.setContent('<div><h1>Welcome Ada</h1><ul><li>Bob <button>Delete</button></li></ul></div>');
+    page.setDefaultTimeout(1_000);
+    await expect(run(page, { tap: { role: 'button', name: 'Delete', in: 'Ada' } })).rejects.toThrow(/no card/);
+  });
+
+  test('does not look outside a matching list item for a missing target', async ({ page }) => {
+    await page.setContent('<div><ul><li>Ada</li></ul><button>Edit</button></div>');
+    await run(page, { notSee: { role: 'button', name: 'Edit', in: 'Ada' } });
+  });
+
   test('works with table cells and a row that appears late', async ({ page }) => {
     await page.setContent('<table></table>');
     await page.evaluate(() => {
@@ -408,7 +499,9 @@ test.describe('time limits when the project sets none', () => {
   });
 
   test('a missing in: row fails with what it waited for', async ({ page }) => {
-    await expect(limited(page, { tap: { role: 'button', in: 'Ada' } })).rejects.toThrow(/Timeout \d+ms exceeded[^]*Ada/);
+    await expect(limited(page, { tap: { role: 'button', in: 'Ada' } })).rejects.toThrow(
+      /Timeout \d+ms exceeded[^]*no list item or table row contains "Ada"/,
+    );
   });
 
   test('a target that shows up late, but covered, still fails with what is in the way', async ({ page }) => {
